@@ -16,6 +16,9 @@ pub struct Args {
     /// Check configuration and CLI version without opening a room
     #[arg(long)]
     pub doctor: bool,
+    /// Test the configured node WebSocket using a disposable profile
+    #[arg(long, requires = "doctor", conflicts_with = "demo")]
+    pub probe: bool,
     /// Open this full room owner key
     #[arg(long)]
     pub room: Option<String>,

@@ -9,10 +9,16 @@ from pathlib import Path
 
 args = sys.argv[1:]
 root = Path(os.environ["TEST_PROFILE"])
+probe = args[7:] == ["debug", "websocket"]
+if probe:
+    scratch = Path(args[2])
+    assert scratch != root and scratch.is_dir()
+    assert scratch.name.startswith("tributary-probe-")
+    (scratch / ".river.lock").touch()
 assert args[:7] == [
     "--no-version-check",
     "--config-dir",
-    str(root),
+    str(scratch if probe else root),
     "--node-url",
     "ws://localhost:9999/test",
     "--format",
@@ -22,6 +28,11 @@ a = args[7:]
 key = "1" * 32
 if a == ["--version"]:
     print("river 0.2.37")
+elif probe:
+    if os.getenv("PROBE_ERROR"):
+        print('{"status":"error","message":"SECRET"}')
+    else:
+        print('{"status":"success"}')
 elif a == ["room", "list"]:
     print(json.dumps([dict(owner_key=key, name="Lab\x1b[2J")]))
 elif a[:2] == ["identity", "whoami"]:

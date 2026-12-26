@@ -17,7 +17,7 @@ def require(ok, why):
         raise SystemExit(why)
 
 
-def outer():
+def outer(mode):
     for cmd in ("berth", "freenet", "fdev", "riverctl"):
         require(shutil.which(cmd), f"Missing {cmd} on PATH. See docs/riverctl.md")
     with tempfile.TemporaryDirectory() as d:
@@ -95,13 +95,14 @@ def outer():
                 str(Path(__file__).resolve()),
                 ns,
                 d,
+                mode,
                 timeout=540,
             )
         finally:
             run("down")
 
 
-def inside(ns, d):
+def inside(ns, d, mode):
     require(
         os.readlink("/proc/self/ns/net") == ns
         and Path(d).resolve() == Path.home()
@@ -140,6 +141,43 @@ def inside(ns, d):
             raise SystemExit("Invalid JSON " + str(args[:2])) from None
 
     require(sp.check_output(["riverctl", "-V"]).strip() == b"river 0.2.37", "Wrong CLI")
+    from terminal import binary
+
+    def probe(url):
+        return sp.run(
+            [
+                binary,
+                "--doctor",
+                "--probe",
+                "--node-url",
+                url,
+                "--river-config-dir",
+                str(Path(d, "2")),
+            ],
+            capture_output=True,
+            timeout=15,
+            text=True,
+        )
+
+    passed = probe(base(2)[-1])
+    require(
+        passed.returncode == 0 and "WebSocket connected" in passed.stdout,
+        "Freenet WebSocket probe failed",
+    )
+    failed = probe("ws://127.0.0.1:7502/invalid-probe-path")
+    require(
+        failed.returncode != 0 and "WebSocket probe failed" in failed.stderr,
+        "Unexpected WebSocket success on invalid route",
+    )
+    require(
+        not list(Path(d, "2").iterdir())
+        and not list(Path(d).glob("tributary-probe-*")),
+        "Probe left profile data",
+    )
+    print("Private node and invalid route probes passed", file=sys.stderr)
+    if mode == "--probe-only":
+        return
+
     key = cli(
         2, "room", "create", "--private", "--name", "Builders", "--nickname", "Alice"
     )["owner_key"]
@@ -236,7 +274,7 @@ def inside(ns, d):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 1:
-        outer()
+    if len(sys.argv) == 1 or sys.argv[1:] == ["--probe-only"]:
+        outer(sys.argv[1] if len(sys.argv) > 1 else "--full")
     else:
         inside(*sys.argv[1:])

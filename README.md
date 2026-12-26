@@ -31,10 +31,15 @@ The composer names the open destination. An asterisk marks a draft. A question m
 Use the tested riverctl 0.2.37 and a running Freenet node. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. Join through upstream tooling using `riverctl invite accept --help` and the intended profile. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
 
     tributary --doctor
+    tributary --doctor --probe
     tributary
     tributary --allow-argv
 
-Doctor checks local configuration and the executable version only. The default client is read-only for chat sends. **The pinned CLI exposes sent text in process arguments, including private replies.** Only pass --allow-argv when that exposure to process viewers is acceptable. Pending means the command is running, CLI accepted means the CLI returned an ID, observed means the ID was seen locally. None guarantees peer receipt. For an unknown outcome check history before retrying. Tributary never retries a send itself.
+Plain --doctor stays offline and checks local configuration and the executable version. Add --probe to contact the configured WebSocket endpoint with a temporary River directory. This opens a connection and sends a disconnect request. It does not read your rooms or verify membership. If it fails, check that Freenet is running and that --node-url includes the full WebSocket route.
+
+For a disposable connectivity test, run `make probe-lab`. It exercises a real private node and an invalid endpoint without creating rooms.
+
+The default client is read-only for chat sends. **The pinned CLI exposes sent text in process arguments, including private replies.** Only pass --allow-argv when that exposure to process viewers is acceptable. Pending means the command is running, CLI accepted means the CLI returned an ID, observed means the ID was seen locally. None guarantees peer receipt. For an unknown outcome check history before retrying. Tributary never retries a send itself.
 
 Use --room with a full owner key, --riverctl with the executable path, --node-url with a ws or wss URL and --river-config-dir with an absolute profile directory. Options override config.toml. The default directory follows RIVER_CONFIG_DIR then XDG_DATA_HOME/river or ~/.local/share/river. The endpoint defaults to ws://127.0.0.1:7509/v1/contract/command?encodingProtocol=native. Unset signing overrides before launching. No automatic gateway or identity fallback. A missing binary calls for --doctor or --demo. If a room is missing, check the profile and reopen after joining. For stale timelines try R. History and stream gaps can outlast upstream retention.
 

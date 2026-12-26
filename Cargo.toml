@@ -17,6 +17,7 @@ url="2"
 bs58="0.5"
 chrono={version="0.4",default-features=false,features=["std"]}
 fastrand="2"
+tempfile="3"
 
 [profile.dev]
 debug=0

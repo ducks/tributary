@@ -17,6 +17,7 @@ pub struct Client {
 #[derive(Clone)]
 pub enum Job {
     Version,
+    Probe,
     Rooms,
     SelfId,
     Members,
@@ -30,6 +31,7 @@ pub enum Job {
 }
 pub enum Data {
     Compatible,
+    Connected,
     Rooms(Vec<Listing>),
     Identity(String, String),
     Members(Vec<(String, String)>),
@@ -59,16 +61,49 @@ impl Failure {
 }
 impl Client {
     pub fn check(&self) -> Result<(), String> {
+        match self.diagnostic(Job::Version) {
+            Ok(Data::Compatible) => Ok(()),
+            Err(Failure::Unavailable) => {
+                Err("Missing riverctl. Set --riverctl or try --demo".into())
+            }
+            Err(Failure::Timeout) => Err("Version check timed out".into()),
+            _ => Err("Expected riverctl 0.2.37".into()),
+        }
+    }
+
+    pub fn probe(&self) -> Result<(), String> {
+        // Even debug websocket opens Storage. Keep its lock file out of the
+        // selected profile, and retain the scratch directory until child exit.
+        let scratch = tempfile::Builder::new()
+            .prefix("tributary-probe-")
+            .tempdir()
+            .map_err(|_| "Cannot create disposable probe profile")?;
+        let isolated = Self {
+            dir: scratch
+                .path()
+                .to_str()
+                .ok_or("Invalid temporary path")?
+                .into(),
+            ..self.clone()
+        };
+        match isolated.diagnostic(Job::Probe) {
+            Ok(Data::Connected) => Ok(()),
+            Err(Failure::Timeout) => {
+                Err("Node probe timed out. Check --node-url and node availability.".into())
+            }
+            Err(Failure::Malformed | Failure::Overflow) => {
+                Err("Unexpected riverctl probe response.".into())
+            }
+            _ => Err("WebSocket probe failed. Check the Freenet node and --node-url.".into()),
+        }
+    }
+
+    fn diagnostic(&self, job: Job) -> Result<Data, Failure> {
         let mut pool = Pool::default();
-        pool.start(self, String::new(), 0, Job::Version)
-            .map_err(|_| "Missing riverctl. Set --riverctl or try --demo")?;
+        pool.start(self, String::new(), 0, job)?;
         loop {
             if let Some(e) = pool.poll().pop() {
-                return match e.result {
-                    Ok(Data::Compatible) => Ok(()),
-                    Err(Failure::Timeout) => Err("Version check timed out".into()),
-                    _ => Err("Expected riverctl 0.2.37".into()),
-                };
+                return e.result;
             }
             thread::sleep(Duration::from_millis(20))
         }
@@ -97,6 +132,7 @@ impl Client {
         let mut c = self.command();
         match job {
             Job::Version => c.arg("--version"),
+            Job::Probe => c.args(["debug", "websocket"]),
             Job::Rooms => c.args(["room", "list"]),
             Job::SelfId => c.args(["identity", "whoami", key]),
             Job::Members => c.args(["member", "list", key]),
@@ -141,6 +177,7 @@ fn parse(job: &Job, key: &str, bytes: &[u8]) -> Option<Data> {
     }
     let v: Value = serde_json::from_slice(bytes).ok()?;
     Some(match job {
+        Job::Probe if v["status"] == "success" => Data::Connected,
         Job::Rooms => {
             let mut rows: Vec<Listing> = serde_json::from_value(v).ok()?;
             if rows.iter().any(|r| !wire::key(&r.owner_key)) {
@@ -297,7 +334,11 @@ impl Pool {
                 }
             }
             let status = t.child.try_wait().ok().flatten();
-            let timeout = if matches!(t.job, Job::Version) { 3 } else { 45 };
+            let timeout = match t.job {
+                Job::Version => 3,
+                Job::Probe => 8,
+                _ => 45,
+            };
             let timed = !stream && t.start.elapsed() > Duration::from_secs(timeout);
             if !timed && status.is_none() && !t.reader.as_ref().unwrap().is_finished() {
                 return true;

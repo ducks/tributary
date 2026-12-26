@@ -289,7 +289,12 @@ fn start() -> Result<(), String> {
             editor::label(&c.url)
         );
         c.check()?;
-        println!("riverctl 0.2.37 • no node probe");
+        if args.probe {
+            c.probe()?;
+            println!("riverctl 0.2.37 • WebSocket connected • room access untested");
+        } else {
+            println!("riverctl 0.2.37 • offline check • add --probe to test the node");
+        }
         return Ok(());
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {

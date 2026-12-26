@@ -19,7 +19,7 @@ The PTY reads the rendered terminal. It checks unique marker delivery, reply bod
 
 ## Wire contract
 
-Every child receives `--no-version-check --config-dir DIR --node-url URL --format json` before the operation. Doctor runs only --version and expects the pinned version. Normal mode also checks the version before requesting profile access. These are abbreviated synthetic shapes. Keys are placeholders.
+Every child receives `--no-version-check --config-dir DIR --node-url URL --format json` before the operation. Plain --doctor runs only --version and expects the pinned version. Explicit --doctor --probe then runs debug websocket with the same node URL and an isolated temporary --config-dir. Even this command initializes Storage. The temporary directory is removed after the child exits. The probe waits up to eight seconds and requires exit zero plus JSON status success. In cli/src/api.rs, test_connection sends ClientRequest::Disconnect after the handshake. This confirms WebSocket connectivity only. It does not establish room contract compatibility or verify a signer. Normal mode also checks the version before requesting profile access. These are abbreviated synthetic shapes. Keys are placeholders.
 
 | Operation | Result and semantics |
 | --- | --- |

@@ -1,6 +1,8 @@
 # Tributary
 
-River lives in your terminal. One Rust package, one active room stream. The offline demo uses the same keyboard, state and rendering paths as a connected session.
+River lives in your terminal. Tributary is a keyboard-driven Rust client for River on Freenet.
+
+![Tributary in WezTerm showing the Builders room, a Rust snippet, reactions and a selected message](docs/screenshots/builders.png)
 
 ## Start in Nushell
 
@@ -11,7 +13,15 @@ From this checkout on Linux with stable Rust and a terminal
 
 Or launch the local optimized build with `./dist/tributary --demo` after `make release`. To install from your own checkout run `cargo install --locked --path .`. No registry release is required. With a populated Cargo cache, `cargo run --offline --locked -- --demo` works without River, Berth or a node.
 
-Press Space, type build, then Enter. Use k to move up. Press r, type your reply, then Enter. In the demo, + adds a message and D drops the stream and recovers a missed post. Press G to resume following. See docs/demo.txt for a capture from a running PTY.
+## Try a reply
+
+Press Space, type `place`, then press Enter to open Placeville. Press `+` to simulate an incoming message and `r` to reply. Enter sends the reply in memory. Esc keeps the draft in that room.
+
+![Tributary in an 80-column WezTerm window with a reply draft addressed to Lin in Placeville](docs/screenshots/reply.png)
+
+Both screenshots show the offline demo in WezTerm. Press `D` to simulate a dropped stream and recover a missed post. Press `G` to resume following.
+
+## Keyboard shortcuts
 
 | Keys | Action |
 | --- | --- |

@@ -1,0 +1,310 @@
+mod config;
+mod demo;
+mod editor;
+mod input;
+mod model;
+mod transport;
+mod ui;
+mod wire;
+use clap::Parser;
+use config::{Args, Theme};
+use crossterm::{
+    cursor::Show,
+    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
+    execute,
+    terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
+};
+use model::{Action, App, Effect, Mode, Room};
+use ratatui::{Terminal, backend::CrosstermBackend};
+use std::{
+    io::{self, IsTerminal, Write},
+    process::ExitCode,
+    time::{Duration, Instant},
+};
+use transport::{Client, Data, Failure, Job, Pool};
+
+struct Screen;
+impl Drop for Screen {
+    fn drop(&mut self) {
+        let _ = execute!(
+            io::stdout(),
+            DisableBracketedPaste,
+            LeaveAlternateScreen,
+            Show
+        );
+        let _ = terminal::disable_raw_mode();
+    }
+}
+struct Controller {
+    app: App,
+    pool: Pool,
+    client: Option<Client>,
+    started: u64,
+    second: bool,
+}
+impl Controller {
+    fn launch(&mut self, job: Job, now: u64) {
+        let key = self.app.room().key.clone();
+        if let Some(c) = &self.client
+            && let Err(f) = self.pool.start(c, key, self.app.generation, job.clone())
+        {
+            if let Job::Write { rev, .. } = job {
+                self.app.active().finish(rev, Err(Failure::Unavailable))
+            } else {
+                self.app.retry_later(now, 0, f)
+            }
+        }
+    }
+    fn connect(&mut self, now: u64) {
+        self.pool.cancel_reads();
+        self.app.generation += 1;
+        self.app.retry = None;
+        self.app.overlap = None;
+        self.app.note.clear();
+        self.started = now;
+        self.second = false;
+        if self.app.demo {
+            self.app.state = "live";
+            return;
+        }
+        self.app.state = "connecting";
+        self.app.active().me.clear();
+        self.app.active().nick.clear();
+        for job in [
+            Job::Stream,
+            Job::SelfId,
+            Job::Members,
+            Job::History(self.app.room().clock),
+        ] {
+            self.launch(job, now)
+        }
+    }
+    fn tick(&mut self, now: u64) -> bool {
+        let mut dirty = false;
+        if self.app.demo {
+            if self.app.gap && now >= self.started + 1200 {
+                dirty = true;
+                self.app.gap = false;
+                self.app
+                    .simulate("Recovered from history during the gap.", false, None);
+                self.app.state = "live"
+            }
+            return dirty;
+        }
+        for e in self.pool.poll() {
+            dirty = true;
+            self.app.receive(e, now, fastrand::u64(..))
+        }
+        if self.app.retry.is_some_and(|t| now >= t) {
+            dirty = true;
+            self.connect(now)
+        }
+        if self.app.state == "live" && now > self.started + 60000 {
+            self.app.attempts = 0
+        }
+        if !self.pool.history_busy()
+            && self.app.retry.is_none()
+            && self.app.state != "unavailable"
+            && ((!self.second && now >= self.started + 15000)
+                || self.app.overlap.is_some_and(|t| now >= t))
+        {
+            self.second = true;
+            self.app.overlap = None;
+            self.launch(Job::History(self.app.room().clock), now)
+        }
+        dirty
+    }
+    fn act(&mut self, a: Action, now: u64) -> bool {
+        if matches!(a, Action::Drop) && self.app.demo {
+            self.started = now
+        }
+        match self.app.reduce(a) {
+            Effect::Exit => return true,
+            Effect::Connect => {
+                self.app.gap = false;
+                self.connect(now)
+            }
+            Effect::Send(Job::Write { rev, body, parent }) if self.app.demo => {
+                self.app.simulate(&body, true, parent);
+                let id = self.app.serial.to_string();
+                self.app.active().finish(rev, Ok(Data::Accepted(id)));
+                self.app.active().pick(usize::MAX, true)
+            }
+            Effect::Send(job) => self.launch(job, now),
+            Effect::None => (),
+        }
+        false
+    }
+}
+fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
+    let app = if args.demo {
+        App::demo()
+    } else {
+        App {
+            allow: args.allow_argv,
+            ..Default::default()
+        }
+    };
+    let mut pool = Pool::default();
+    if let Some(c) = &client {
+        c.check()?;
+        println!(
+            "River profile  {}\nNode  {}\nReads may publish migrations or repair identity.",
+            editor::label(&c.dir),
+            editor::label(&c.url)
+        );
+        if args.allow_argv {
+            println!("Writes enabled. Message text is visible in process arguments.")
+        }
+        print!("Open this profile? [y/N] ");
+        io::stdout().flush().map_err(|_| "stdout closed")?;
+        let mut line = String::new();
+        io::stdin()
+            .read_line(&mut line)
+            .map_err(|_| "stdin closed")?;
+        if !line.trim().eq_ignore_ascii_case("y") {
+            return Ok(());
+        }
+        pool.start(c, String::new(), 0, Job::Rooms)
+            .map_err(|_| "Cannot start riverctl. Run tributary --doctor")?;
+    }
+    terminal::enable_raw_mode().map_err(|_| "Cannot enter raw mode")?;
+    let _guard = Screen;
+    execute!(io::stdout(), EnterAlternateScreen, EnableBracketedPaste)
+        .map_err(|_| "Cannot enter terminal")?;
+    let mut term =
+        Terminal::new(CrosstermBackend::new(io::stdout())).map_err(|_| "Cannot open terminal")?;
+    term.clear().map_err(|_| "Cannot clear alternate screen")?;
+    let clock = Instant::now();
+    let mut ctl = Controller {
+        app,
+        pool,
+        client,
+        started: 0,
+        second: false,
+    };
+    let mut ready = false;
+    let mut dirty = true;
+    loop {
+        let now = clock.elapsed().as_millis() as u64;
+        if !ready {
+            if let Some(e) = ctl.pool.poll().pop() {
+                match e.result {
+                    Ok(Data::Rooms(rooms)) => {
+                        ctl.app.rooms = rooms
+                            .into_iter()
+                            .map(|r| Room::new(r.owner_key, &r.name))
+                            .collect();
+                        if ctl.app.rooms.is_empty() {
+                            return Err(
+                                "No rooms. Join with riverctl invite accept in this CLI profile."
+                                    .into(),
+                            );
+                        }
+                    }
+                    Err(Failure::Timeout) => {
+                        return Err("Room list timed out. Check the node URL.".into());
+                    }
+                    _ => return Err("Room list failed. Check riverctl 0.2.37 and profile.".into()),
+                }
+            }
+            if !ctl.app.rooms.is_empty() {
+                if let Some(k) = &args.room {
+                    ctl.app.open = ctl
+                        .app
+                        .rooms
+                        .iter()
+                        .position(|r| r.key == *k)
+                        .ok_or("Owner key missing from this profile")?;
+                    ctl.app.highlight = ctl.app.open
+                }
+                ctl.connect(now);
+                dirty = true;
+                ready = true
+            }
+        }
+        if ready {
+            dirty |= ctl.tick(now)
+        }
+        if dirty {
+            dirty = false;
+            term.draw(|f| {
+                if ready {
+                    ctl.app.narrow = f.area().width < 72;
+                    ctl.app.page = f.area().height.saturating_sub(5).max(1) as usize;
+                    ui::render(f, &ctl.app, theme)
+                } else {
+                    f.render_widget(
+                        ratatui::widgets::Paragraph::new("Loading River rooms   q quit"),
+                        f.area(),
+                    )
+                }
+            })
+            .map_err(|_| "Terminal draw failed")?;
+        }
+        if event::poll(Duration::from_millis(80)).map_err(|_| "Terminal closed")? {
+            dirty = true;
+            let a = match event::read().map_err(|_| "Terminal closed")? {
+                Event::Key(k) if k.kind == KeyEventKind::Press => input::action(k, ctl.app.mode),
+                Event::Paste(s)
+                    if matches!(ctl.app.mode, Mode::Compose | Mode::Search | Mode::Switch) =>
+                {
+                    Action::Paste(s)
+                }
+                _ => continue,
+            };
+            let a = if let Action::Page(d) = a
+                && ready
+                && ctl.app.mode == Mode::Normal
+                && !ctl.app.room_focus
+            {
+                ui::page(
+                    &ctl.app,
+                    term.size().map_err(|_| "Terminal closed")?.width,
+                    d,
+                    theme,
+                )
+            } else {
+                a
+            };
+            if !ready {
+                if matches!(a, Action::Quit | Action::Exit) {
+                    break;
+                }
+            } else if ctl.act(a, now) {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+fn start() -> Result<(), String> {
+    let args = Args::parse();
+    let (theme, client) = config::load(&args)?;
+    if args.doctor {
+        let c = client.unwrap();
+        println!(
+            "Profile {}\nNode {}",
+            editor::label(&c.dir),
+            editor::label(&c.url)
+        );
+        c.check()?;
+        println!("riverctl 0.2.37 • no node probe");
+        return Ok(());
+    }
+    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+        return Err("Use an interactive terminal. Try tributary --demo or --help.".into());
+    }
+    run(args, theme, client)
+}
+fn main() -> ExitCode {
+    match start() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(s) => {
+            eprintln!("tributary: {s}");
+            ExitCode::FAILURE
+        }
+    }
+}
+#[cfg(test)]
+mod tests;

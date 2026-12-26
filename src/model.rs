@@ -1,0 +1,535 @@
+use crate::{
+    editor::{Editor, label},
+    transport::{Data, Failure, Job, ResultEvent},
+    wire::{Change, Msg},
+};
+use crossterm::event::KeyEvent;
+use std::collections::{HashMap, HashSet, VecDeque};
+
+#[derive(Default)]
+pub struct Room {
+    pub key: String,
+    pub name: String,
+    pub messages: Vec<Msg>,
+    pub selected: String,
+    pub paused: bool,
+    pub unread: HashSet<String>,
+    pub draft: Editor,
+    pub reply: Option<(String, String)>,
+    pub query: String,
+    pub mentions: bool,
+    pub me: String,
+    pub nick: String,
+    pub roster: Vec<(String, String)>,
+    pub pending: bool,
+    pub receipt: String,
+    accepted: Option<String>,
+    deleted: VecDeque<String>,
+    versions: HashMap<String, u64>,
+    pub clock: u64,
+    pub line: usize,
+    pub retry_guard: bool,
+}
+impl Room {
+    pub fn new(key: String, name: &str) -> Self {
+        Self {
+            key,
+            name: label(name),
+            ..Default::default()
+        }
+    }
+    pub fn index(&self) -> usize {
+        self.messages
+            .iter()
+            .position(|m| m.id == self.selected)
+            .unwrap_or_default()
+    }
+    pub fn current(&self) -> Option<&Msg> {
+        self.messages.get(self.index())
+    }
+    pub fn pick(&mut self, i: usize, follow: bool) {
+        self.paused = !follow;
+        self.line = 0;
+        if let Some(m) = self
+            .messages
+            .get(i.min(self.messages.len().saturating_sub(1)))
+        {
+            self.selected = m.id.clone()
+        }
+        if follow {
+            self.unread.clear()
+        }
+    }
+    pub fn apply(&mut self, event: Change, snapshot: Option<u64>) {
+        self.clock += 1;
+        match event {
+            Change::Skip => return,
+            Change::Remove(id) => {
+                self.messages.retain(|m| m.id != id);
+                self.unread.remove(&id);
+                self.versions.remove(&id);
+                self.deleted.push_back(id);
+                if self.deleted.len() > 1024 {
+                    self.deleted.pop_front();
+                }
+            }
+            Change::React(id, s) => {
+                if let Some(m) = self.messages.iter_mut().find(|m| m.id == id) {
+                    m.reactions = s;
+                    self.versions.insert(id, self.clock);
+                }
+            }
+            Change::Post(m) => {
+                if self.deleted.contains(&m.id) {
+                    return;
+                }
+                if self.accepted.as_ref() == Some(&m.id) {
+                    self.receipt = "observed in room".into();
+                    self.accepted = None;
+                }
+                let old = self.messages.iter().position(|a| a.id == m.id);
+                if let Some(i) = old {
+                    if snapshot.is_some_and(|t| self.versions.get(&m.id).is_some_and(|v| *v > t))
+                        || self.messages[i].edited && !m.edited
+                    {
+                        return;
+                    }
+                } else if self.paused && self.messages.last().is_none_or(|x| x.at <= m.at) {
+                    self.unread.insert(m.id.clone());
+                }
+                self.versions.insert(m.id.clone(), self.clock);
+                if let Some(i) = old {
+                    self.messages[i] = m
+                } else {
+                    let i = self
+                        .messages
+                        .partition_point(|a| (a.at, &a.id) <= (m.at, &m.id));
+                    self.messages.insert(i, m);
+                }
+                if self.messages.len() > 400 {
+                    let lost = self.messages.remove(0);
+                    self.versions.remove(&lost.id);
+                    self.unread.remove(&lost.id);
+                }
+            }
+        }
+        if !self.paused {
+            self.pick(usize::MAX, true)
+        } else if !self.messages.iter().any(|m| m.id == self.selected) {
+            self.pick(0, false)
+        }
+    }
+    pub fn find(&mut self, back: bool) -> bool {
+        let n = self.messages.len();
+        if !self.mentions && self.query.is_empty() {
+            return false;
+        }
+        for step in 1..=n {
+            let i = (self.index() + if back { n - step } else { step }) % n;
+            let m = &self.messages[i];
+            if if self.mentions {
+                !self.me.is_empty() && m.mentions.contains(&self.me)
+            } else {
+                m.text.to_lowercase().contains(&self.query.to_lowercase())
+            } {
+                self.pick(i, false);
+                return true;
+            }
+        }
+        false
+    }
+    pub fn finish(&mut self, rev: u64, result: Result<Data, Failure>) {
+        self.pending = false;
+        match result {
+            Ok(Data::Accepted(id)) => {
+                if self.draft.rev == rev {
+                    self.draft = Editor {
+                        rev: rev + 1,
+                        ..Default::default()
+                    };
+                    self.reply = None
+                }
+                if self.messages.iter().any(|m| m.id == id) {
+                    self.receipt = "observed in room".into()
+                } else {
+                    self.receipt = "CLI accepted".into();
+                    self.accepted = Some(id)
+                }
+            }
+            Err(Failure::Unavailable) => self.receipt = "failed • draft kept".into(),
+            _ => {
+                self.receipt = "unknown • check history".into();
+                self.retry_guard = true
+            }
+        }
+    }
+}
+#[derive(Default, PartialEq, Clone, Copy, Debug)]
+pub enum Mode {
+    #[default]
+    Normal,
+    Compose,
+    Search,
+    Switch,
+    Help,
+    Members,
+    Inspect,
+    Quit,
+}
+pub enum Action {
+    Key(KeyEvent),
+    Paste(String),
+    Open,
+    Focus,
+    Step(isize),
+    Top,
+    Bottom,
+    Page(bool),
+    Anchor(usize, usize),
+    Compose(bool),
+    Search,
+    Switch,
+    Next(bool),
+    Mentions,
+    Members,
+    Help,
+    Escape,
+    Quit,
+    Retry,
+    Drop,
+    Incoming,
+    CancelReply,
+    Exit,
+    Ignore,
+}
+pub enum Effect {
+    Connect,
+    Send(Job),
+    Exit,
+    None,
+}
+#[derive(Default)]
+pub struct App {
+    pub rooms: Vec<Room>,
+    pub open: usize,
+    pub highlight: usize,
+    pub room_focus: bool,
+    pub mode: Mode,
+    pub input: Editor,
+    pub demo: bool,
+    pub allow: bool,
+    pub state: &'static str,
+    pub note: String,
+    pub generation: u64,
+    pub retry: Option<u64>,
+    pub attempts: u32,
+    pub overlap: Option<u64>,
+    pub bad: usize,
+    pub overlay: usize,
+    pub page: usize,
+    pub serial: u64,
+    pub gap: bool,
+    pub narrow: bool,
+}
+impl App {
+    pub fn room(&self) -> &Room {
+        &self.rooms[self.open]
+    }
+    pub fn active(&mut self) -> &mut Room {
+        &mut self.rooms[self.open]
+    }
+    pub fn filtered(&self) -> Vec<usize> {
+        self.rooms
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                self.mode != Mode::Switch
+                    || r.name
+                        .to_lowercase()
+                        .contains(&self.input.text.to_lowercase())
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+    pub fn retry_later(&mut self, now: u64, jitter: u64, f: Failure) {
+        self.overlap = None;
+        if f.permanent() {
+            self.retry = None;
+            self.state = "unavailable";
+            self.note = "Check riverctl and profile • R retry".into();
+            return;
+        }
+        self.attempts = (self.attempts + 1).min(6);
+        self.retry = Some(now + (1000 << (self.attempts - 1)).min(30000) + jitter % 500);
+        self.state = "reconnecting";
+        self.note = match f {
+            Failure::Exited(75) => "re-key • refreshing",
+            Failure::Overflow => "overload • resync",
+            _ => "stream lost • R retry",
+        }
+        .into()
+    }
+    pub fn receive(&mut self, e: ResultEvent, now: u64, jitter: u64) {
+        if let Job::Write { rev, .. } = e.job {
+            let unknown = e.result.is_err();
+            if let Some(r) = self.rooms.iter_mut().find(|r| r.key == e.room) {
+                r.finish(rev, e.result)
+            }
+            if self.room().key == e.room {
+                self.note.clear();
+                self.overlap = Some(now + if unknown { 0 } else { 1000 })
+            }
+            return;
+        }
+        if e.generation != self.generation || self.room().key != e.room {
+            return;
+        }
+        match e.result {
+            Ok(Data::Identity(n, k)) => {
+                self.active().nick = n;
+                self.active().me = k
+            }
+            Ok(Data::Members(v)) => self.active().roster = v,
+            Ok(Data::Event(c)) => {
+                self.active().apply(c, None);
+                if self.state != "stale" {
+                    self.state = "live";
+                }
+            }
+            Ok(Data::History(t, v)) => {
+                for c in v {
+                    self.active().apply(c, Some(t))
+                }
+                if self.retry.is_none() && self.state != "unavailable" {
+                    self.state = "live";
+                    if self.attempts > 0 && self.note.is_empty() && self.room().receipt.is_empty() {
+                        self.note = "refreshed • recent only".into()
+                    }
+                }
+                self.active().retry_guard = false;
+            }
+            Ok(Data::Bad) => {
+                self.bad += 1;
+                self.note = format!("{} malformed • resync", self.bad);
+                self.overlap.get_or_insert(now + 1500);
+                self.state = "stale"
+            }
+            Err(f) if matches!(e.job, Job::Stream) => self.retry_later(now, jitter, f),
+            Err(_) if matches!(e.job, Job::History(_)) => {
+                self.state = "stale";
+                self.note = "history failed • R retry".into()
+            }
+            Err(_) => self.note = "identity or roster unavailable • R".into(),
+            _ => (),
+        }
+    }
+    pub fn reduce(&mut self, a: Action) -> Effect {
+        use Action::*;
+        if matches!(a, Exit) {
+            return Effect::Exit;
+        }
+        if matches!(a, Escape) {
+            if self.mode == Mode::Switch {
+                self.highlight = self.open
+            }
+            self.mode = Mode::Normal;
+            self.note.clear();
+            return Effect::None;
+        }
+        if self.mode == Mode::Quit {
+            return if matches!(a, Quit | Open) {
+                Effect::Exit
+            } else {
+                Effect::None
+            };
+        }
+        if matches!(self.mode, Mode::Help | Mode::Members | Mode::Inspect) {
+            match a {
+                Step(n) => self.overlay = self.overlay.saturating_add_signed(n),
+                Page(d) => {
+                    self.overlay = self.overlay.saturating_add_signed(if d { 8 } else { -8 })
+                }
+                _ => self.mode = Mode::Normal,
+            }
+            return Effect::None;
+        }
+        let mut action = a;
+        if matches!(self.mode, Mode::Search | Mode::Switch | Mode::Compose) {
+            let compose = self.mode == Mode::Compose;
+            let ed = if compose {
+                &mut self.rooms[self.open].draft
+            } else {
+                &mut self.input
+            };
+            let ok = match action {
+                Key(k) => ed.key(k),
+                Paste(ref s) => ed.insert(s),
+                CancelReply if compose => {
+                    ed.rev += 1;
+                    self.active().reply = None;
+                    true
+                }
+                Open if compose => {
+                    if !self.allow {
+                        self.note = "Read only • see --allow-argv".into();
+                        return Effect::None;
+                    }
+                    if self.room().retry_guard {
+                        self.note = "Unknown result • R to reconcile first".into();
+                        return Effect::None;
+                    }
+                    let r = self.active();
+                    if r.draft.text.trim().is_empty() || r.pending {
+                        return Effect::None;
+                    }
+                    r.pending = true;
+                    r.receipt = "pending".into();
+                    r.accepted = None;
+                    let j = Job::Write {
+                        rev: r.draft.rev,
+                        parent: r.reply.as_ref().map(|x| x.0.clone()),
+                        body: r.draft.text.clone(),
+                    };
+                    self.note.clear();
+                    self.mode = Mode::Normal;
+                    return Effect::Send(j);
+                }
+                Open if self.mode == Mode::Search => {
+                    let q = self.input.text.clone();
+                    self.active().query = q;
+                    self.active().mentions = false;
+                    self.mode = Mode::Normal;
+                    action = Next(false);
+                    true
+                }
+                Open | Step(_) if self.mode == Mode::Switch => {
+                    let list = self.filtered();
+                    if list.is_empty() {
+                        return Effect::None;
+                    }
+                    if let Step(n) = action {
+                        let i = list.iter().position(|&i| i == self.highlight).unwrap_or(0);
+                        self.highlight = list[i.saturating_add_signed(n).min(list.len() - 1)];
+                        return Effect::None;
+                    }
+                    self.mode = Mode::Normal;
+                    self.room_focus = true;
+                    true
+                }
+                _ => true,
+            };
+            if !ok {
+                self.note = "16 KiB draft limit • paste refused".into()
+            }
+            if self.mode == Mode::Switch
+                && let Some(i) = self.filtered().first()
+            {
+                self.highlight = *i
+            }
+            if self.mode != Mode::Normal {
+                return Effect::None;
+            }
+        }
+        self.overlay = 0;
+        self.note.clear();
+        match action {
+            Quit => {
+                if self
+                    .rooms
+                    .iter()
+                    .any(|r| !r.draft.text.is_empty() || r.pending)
+                {
+                    self.mode = Mode::Quit
+                } else {
+                    return Effect::Exit;
+                }
+            }
+            Focus if self.narrow => {
+                self.room_focus = false;
+                self.mode = Mode::Switch;
+                self.input = Editor::default()
+            }
+            Focus => self.room_focus = !self.room_focus,
+            Open if self.room_focus => {
+                self.room_focus = false;
+                if self.open != self.highlight {
+                    self.open = self.highlight;
+                    self.attempts = 0;
+                    return Effect::Connect;
+                }
+            }
+            Open => self.mode = Mode::Inspect,
+            Step(n) if self.room_focus => {
+                self.highlight = self
+                    .highlight
+                    .saturating_add_signed(n)
+                    .min(self.rooms.len() - 1)
+            }
+            Top if self.room_focus => self.highlight = 0,
+            Bottom if self.room_focus => self.highlight = self.rooms.len() - 1,
+            Anchor(i, line) => {
+                self.active().pick(i, false);
+                self.active().line = line
+            }
+            Page(d) => {
+                return self.reduce(Step(if d {
+                    self.page as isize
+                } else {
+                    -(self.page as isize)
+                }));
+            }
+            Step(n) => {
+                let i = self.room().index().saturating_add_signed(n);
+                self.active().pick(i, false)
+            }
+            Top => self.active().pick(0, false),
+            Bottom => self.active().pick(usize::MAX, true),
+            Compose(reply) => {
+                if reply {
+                    if let Some(m) = self.room().current() {
+                        let target = (m.id.clone(), format!("{}: {}", m.name, label(&m.text)));
+                        self.active().reply = Some(target);
+                        self.active().draft.rev += 1;
+                    } else {
+                        return Effect::None;
+                    }
+                }
+                self.mode = Mode::Compose;
+                self.room_focus = false;
+            }
+            Search | Switch => {
+                self.input = Editor::default();
+                self.mode = if matches!(action, Search) {
+                    Mode::Search
+                } else {
+                    Mode::Switch
+                }
+            }
+            Next(_) | Mentions => {
+                self.room_focus = false;
+                if matches!(action, Mentions) {
+                    self.active().mentions = true
+                }
+                let found = self.active().find(matches!(action, Next(true)));
+                self.note = if !found {
+                    "No match • loaded only"
+                } else if self.room().mentions {
+                    "Mentions • loaded only"
+                } else {
+                    "Search • loaded only"
+                }
+                .into();
+            }
+            Members => self.mode = Mode::Members,
+            Help => self.mode = Mode::Help,
+            Retry => return Effect::Connect,
+            Incoming if self.demo => self.simulate("New build ready for review.", false, None),
+            Drop if self.demo => {
+                self.state = "reconnecting";
+                self.gap = true
+            }
+            _ => (),
+        }
+        Effect::None
+    }
+}

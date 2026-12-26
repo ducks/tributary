@@ -1,0 +1,487 @@
+use crate::{
+    config::Theme,
+    editor::{label, wrap},
+    input::HELP,
+    model::{App, Mode, Room},
+    wire::Msg,
+};
+use ratatui::{
+    Frame,
+    layout::Rect,
+    style::{Modifier, Style},
+    text::{Line, Span},
+    widgets::{Clear, Paragraph},
+};
+use unicode_width::UnicodeWidthStr;
+fn row(f: &mut Frame, x: u16, y: u16, w: u16, s: impl Into<String>, style: Style) {
+    f.render_widget(Paragraph::new(s.into()).style(style), Rect::new(x, y, w, 1));
+}
+fn fit(s: &str, w: usize) -> String {
+    let mut t = wrap(s, w).remove(0);
+    t.push_str(&" ".repeat(w.saturating_sub(t.width())));
+    t
+}
+fn short(s: &str) -> &str {
+    s.get(..5).unwrap_or("?")
+}
+fn speaker(r: &Room, m: &Msg) -> String {
+    let n = if m.name.is_empty() { "?" } else { &m.name };
+    if !m.author.is_empty() && m.author == r.me {
+        return "you".into();
+    }
+    if m.author.is_empty() || r.roster.iter().any(|(s, k)| s == n && *k != m.author) {
+        format!("{}#{}", fit(n, 5).trim(), short(&m.author))
+    } else {
+        n.into()
+    }
+}
+fn body(r: &Room, m: &Msg, ascii: bool) -> String {
+    let mut s = String::new();
+    if let Some(id) = &m.parent {
+        s.push_str(if ascii { "> " } else { "↳ " });
+        if let Some(p) = r.messages.iter().find(|p| p.id == *id) {
+            s.push_str(&format!(
+                "{}: {}",
+                speaker(r, p),
+                label(&p.text).chars().take(34).collect::<String>()
+            ))
+        } else {
+            s.push_str("original unavailable")
+        }
+        s.push('\n')
+    }
+    s.push_str(&m.text);
+    if m.edited {
+        s.push_str(" (edited)")
+    }
+    s.push_str(&m.reactions);
+    s
+}
+// Keep prose words together. Fixed indentation and long tokens use cell wrapping.
+fn prose(text: &str, width: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    for line in text.split('\n') {
+        if line.starts_with(' ') || line.width() <= width {
+            rows.extend(wrap(line, width));
+            continue;
+        }
+        let mut current = String::new();
+        for token in line.split_inclusive(' ') {
+            let word = token.trim_end_matches(' ');
+            if !current.is_empty() && current.width() + word.width() > width {
+                rows.push(current.trim_end().to_owned());
+                current.clear();
+            }
+            if word.width() > width {
+                let mut parts = wrap(word, width);
+                current = parts.pop().unwrap_or_default();
+                rows.extend(parts)
+            } else {
+                current.push_str(word)
+            }
+            if token.ends_with(' ') && current.width() < width {
+                current.push(' ')
+            }
+        }
+        rows.push(current)
+    }
+    rows
+}
+fn time(m: &Msg) -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::from_timestamp_micros(m.at).unwrap_or_default()
+}
+pub fn render(f: &mut Frame, a: &App, t: Theme) {
+    let (w, h) = (f.area().width, f.area().height);
+    let normal = Style::default().fg(t.text);
+    let bold = normal.add_modifier(Modifier::BOLD);
+    let accent = bold.fg(t.accent);
+    let dim = normal.add_modifier(Modifier::DIM);
+    let selected = if t.bg == ratatui::style::Color::Reset {
+        bold.add_modifier(Modifier::REVERSED)
+    } else {
+        bold.bg(t.bg).fg(t.selected)
+    };
+    if w < 44 || h < 10 {
+        f.render_widget(Paragraph::new("Resize to 44x10\nq quit / Ctrl-C"), f.area());
+        return;
+    }
+    let r = a.room();
+    let side = if w >= 100 {
+        26
+    } else if w >= 72 {
+        19
+    } else {
+        0
+    };
+    let width = w - side;
+    let mode = match a.mode {
+        Mode::Compose => "INSERT",
+        Mode::Search => "SEARCH",
+        Mode::Switch => "ROOMS",
+        Mode::Quit => "QUIT",
+        _ if a.room_focus => "ROOMS",
+        _ => "NORMAL",
+    };
+    let mark = if t.ascii { "+" } else { "⑂" };
+    let demo = if a.demo { "DEMO " } else { "" };
+    if side > 0 {
+        row(f, 0, 0, side, format!(" {mark} Tributary"), accent);
+        for y in 1..h - 1 {
+            row(f, side - 1, y, 1, if t.ascii { "|" } else { "│" }, dim)
+        }
+        let start = (a.highlight + 3).saturating_sub(h as usize);
+        for (i, other) in a.rooms.iter().enumerate().skip(start).take(h as usize - 2) {
+            let s = if i == a.open {
+                ">"
+            } else if a.demo {
+                " "
+            } else {
+                "?"
+            };
+            let flag = if other.pending {
+                "..."
+            } else if !other.draft.text.is_empty() {
+                "*"
+            } else {
+                ""
+            };
+            row(
+                f,
+                0,
+                1 + (i - start) as u16,
+                side - 1,
+                format!("{s}{flag} {}", other.name),
+                if a.room_focus && i == a.highlight {
+                    selected
+                } else if a.open == i {
+                    accent
+                } else {
+                    normal
+                },
+            );
+        }
+    }
+    let tag = format!(" {demo}{} ", a.state);
+    let left = width.saturating_sub(tag.len() as u16);
+    row(f, side, 0, left, format!(" # {}", r.name), bold);
+    row(f, side + left, 0, width - left, tag, accent);
+    let status = if a.mode == Mode::Quit {
+        "Discard unsent work? q confirm / Esc back".into()
+    } else {
+        let follow = if r.paused {
+            format!("+{} G live", r.unread.len())
+        } else {
+            "follow".into()
+        };
+        let hint = if r.pending {
+            "pending"
+        } else if r.receipt.starts_with("unknown") || r.receipt.starts_with("failed") {
+            &r.receipt
+        } else if !a.note.is_empty() {
+            &a.note
+        } else if a.mode == Mode::Compose {
+            "Enter send  ^N newline  Esc keep"
+        } else if !r.receipt.is_empty() {
+            &r.receipt
+        } else {
+            "i write  r reply  ? help"
+        };
+        format!(
+            " {mode}  {}#{}  {follow}  {hint}",
+            fit(&r.nick, 8).trim(),
+            short(&r.me)
+        )
+    };
+    let status = if t.ascii {
+        status.replace('•', "|")
+    } else {
+        status
+    };
+    row(f, 0, h - 1, w, status, bold.fg(t.footer));
+    let search = matches!(a.mode, Mode::Search | Mode::Switch);
+    let ed = if search { &a.input } else { &r.draft };
+    let prefix = match a.mode {
+        Mode::Search => "/ loaded: ".into(),
+        Mode::Switch => "Room: ".into(),
+        _ => format!(" {} > ", fit(&r.name, 14.min(width as usize / 4)).trim()),
+    };
+    let pw = prefix.width() as u16;
+    let ew = (width - pw - 1) as usize;
+    let lines = wrap(&ed.text, ew);
+    let before = wrap(&ed.text[..ed.pos], ew);
+    let cy = before.len() - 1;
+    let first = (cy + 1).saturating_sub((h / 3) as usize);
+    let count = (lines.len() - first).min((h / 3) as usize);
+    let bottom = h - 1 - count as u16;
+    row(f, side, bottom, pw, prefix, accent);
+    for (i, l) in lines.iter().skip(first).take(count).enumerate() {
+        row(
+            f,
+            side + pw,
+            bottom + i as u16,
+            width - pw,
+            l.clone(),
+            normal,
+        )
+    }
+    if search || a.mode == Mode::Compose {
+        f.set_cursor_position((
+            side + pw + before[cy].width() as u16,
+            bottom + (cy - first) as u16,
+        ))
+    }
+    let mut end = bottom;
+    if !search && let Some((_, preview)) = &r.reply {
+        end -= 1;
+        row(
+            f,
+            side,
+            end,
+            width,
+            format!(" ^U detach | {preview}"),
+            accent,
+        )
+    }
+    let nw = if w >= 95 { 14 } else { 11 };
+    let indent = 9 + nw;
+    let space = (end - 1) as usize;
+    let mut timeline = Vec::new();
+    let unread = r.messages.iter().position(|m| r.unread.contains(&m.id));
+    let index = r.index();
+    let start = index.saturating_sub(space);
+    for (i, m) in r
+        .messages
+        .iter()
+        .enumerate()
+        .skip(start)
+        .take(space * 2 + 1)
+    {
+        let at = time(m);
+        if i == 0 || time(&r.messages[i - 1]).date_naive() != at.date_naive() {
+            timeline.push((
+                i,
+                Line::styled(format!("  -- {} UTC", at.format("%a %d %b")), dim),
+                false,
+            ))
+        }
+        if Some(i) == unread {
+            timeline.push((i, Line::styled("  -- unread below --", accent), false))
+        }
+        let active = i == index && !a.room_focus;
+        let name = fit(&speaker(r, m), nw);
+        for (j, line) in prose(&body(r, m, t.ascii), width as usize - indent)
+            .into_iter()
+            .enumerate()
+        {
+            let mut spans = vec![];
+            if j == 0 {
+                spans.push(Span::styled(
+                    format!(
+                        "{}{} ",
+                        if active { "> " } else { "  " },
+                        at.format("%H:%M")
+                    ),
+                    if active { bold } else { dim },
+                ));
+                spans.push(Span::styled(
+                    format!("{name} "),
+                    if active {
+                        bold
+                    } else if !m.author.is_empty() && r.me == m.author {
+                        accent
+                    } else {
+                        normal.fg(t.speaker)
+                    },
+                ));
+            } else {
+                spans.push(Span::raw(" ".repeat(indent)))
+            }
+            spans.push(Span::raw(line));
+            timeline.push((
+                i,
+                Line::from(spans).style(if active { selected } else { normal }),
+                active,
+            ))
+        }
+    }
+    let pos = timeline
+        .iter()
+        .position(|(i, _, _)| *i == index)
+        .unwrap_or(0);
+    let mut offset = if r.paused {
+        let lines = timeline[pos..]
+            .iter()
+            .take_while(|row| row.0 == index)
+            .count();
+        (pos + r.line.min(lines.saturating_sub(1))).saturating_sub(space / 3)
+    } else {
+        timeline.len().saturating_sub(space)
+    };
+    // Drop short fragments at the top. For long messages leave room to read.
+    if !r.paused && offset > 0 && timeline[offset].0 == timeline[offset - 1].0 {
+        let fragment = timeline[offset..]
+            .iter()
+            .take_while(|row| row.0 == timeline[offset].0)
+            .count();
+        if fragment <= space / 4 {
+            offset += fragment;
+        }
+    }
+    for (j, (_, line, active)) in timeline.into_iter().skip(offset).take(space).enumerate() {
+        f.render_widget(
+            Paragraph::new(line).style(if active { selected } else { normal }),
+            Rect::new(side, j as u16 + 1, width, 1),
+        )
+    }
+    if r.messages.is_empty() {
+        row(
+            f,
+            side,
+            2,
+            width,
+            if a.state == "unavailable" {
+                " Check riverctl --version and profile"
+            } else if a.state == "live" {
+                " No messages loaded"
+            } else {
+                " Waiting for history | R retry"
+            },
+            dim,
+        )
+    }
+    let (title, items) = match a.mode {
+        Mode::Help => (
+            "Keys",
+            HELP.iter()
+                .take(HELP.len() - usize::from(!a.demo))
+                .map(|s| {
+                    if t.ascii {
+                        s.replace('•', "|")
+                    } else {
+                        s.to_string()
+                    }
+                })
+                .collect(),
+        ),
+        Mode::Members => (
+            "Members / not presence",
+            r.roster.iter().map(|(n, k)| format!("{n}  {k}")).collect(),
+        ),
+        Mode::Switch => (
+            "Open room",
+            a.filtered()
+                .into_iter()
+                .map(|i| {
+                    format!(
+                        "{} {}",
+                        if i == a.highlight { ">" } else { " " },
+                        a.rooms[i].name
+                    )
+                })
+                .collect(),
+        ),
+        Mode::Inspect => (
+            "Message",
+            r.current()
+                .map(|m| {
+                    wrap(
+                        &format!(
+                            "{}  {}\nID {}\n{}\n{}",
+                            m.name,
+                            m.author,
+                            m.id,
+                            time(m),
+                            body(r, m, t.ascii)
+                        ),
+                        width as usize - 2,
+                    )
+                })
+                .unwrap_or_default(),
+        ),
+        _ => return,
+    };
+    let rect = Rect::new(side, 1, width, end - 1);
+    f.render_widget(Clear, rect);
+    row(f, side, 1, width, format!(" {title}    Esc close"), accent);
+    let max = end as usize - 2;
+    let skip = if a.mode == Mode::Switch {
+        items
+            .iter()
+            .position(|l| l.starts_with('>'))
+            .unwrap_or(0)
+            .saturating_sub(max - 1)
+    } else {
+        a.overlay.min(items.len().saturating_sub(max))
+    };
+    for (i, item) in items.iter().skip(skip).take(max).enumerate() {
+        row(
+            f,
+            side,
+            2 + i as u16,
+            width,
+            format!(" {item}"),
+            if item.starts_with('>') {
+                selected
+            } else {
+                normal
+            },
+        )
+    }
+}
+
+pub fn page(a: &App, w: u16, down: bool, t: Theme) -> crate::model::Action {
+    let r = a.room();
+    let mut i = r.index();
+    let width = (w as usize)
+        .saturating_sub(if w >= 100 {
+            26
+        } else if w >= 72 {
+            19
+        } else {
+            0
+        })
+        .saturating_sub(if w >= 95 { 23 } else { 20 })
+        .max(1);
+    let lines = |i: usize| {
+        let m = &r.messages[i];
+        prose(&body(r, m, t.ascii), width).len()
+            + usize::from(i == 0 || time(&r.messages[i - 1]).date_naive() != time(m).date_naive())
+            + usize::from(
+                r.unread.contains(&m.id) && (i == 0 || !r.unread.contains(&r.messages[i - 1].id)),
+            )
+    };
+    if r.messages.is_empty() {
+        return crate::model::Action::Ignore;
+    }
+    let mut line = if r.paused {
+        r.line.min(lines(i) - 1)
+    } else {
+        lines(i) - 1
+    };
+    let mut left = a.page;
+    while left > 0 {
+        if down {
+            let n = lines(i) - line;
+            if n > left {
+                line += left;
+                break;
+            }
+            if i + 1 == r.messages.len() {
+                line = lines(i) - 1;
+                break;
+            }
+            i += 1;
+            line = 0;
+            left -= n;
+        } else {
+            if line >= left || i == 0 {
+                line = line.saturating_sub(left);
+                break;
+            }
+            left -= line + 1;
+            i -= 1;
+            line = lines(i) - 1;
+        }
+    }
+    crate::model::Action::Anchor(i, line)
+}

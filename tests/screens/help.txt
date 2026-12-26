@@ -1,0 +1,24 @@
+ ⑂ Tributary        # Builders                                        DEMO live
+>* Builders       │ Keys    Esc close
+  Placeville      │ Tab       rooms / messages
+  General         │ j k       move   •   g G   first / live
+                  │ PgUp/Dn   page   •   Enter   open / inspect
+                  │ Space     find room
+                  │ i / r     compose / reply
+                  │ Ctrl-N    newline   •   Ctrl-U   detach reply
+                  │ Esc       keep draft / close
+                  │ /         search loaded messages
+                  │ n N       next / previous match
+                  │ @         loaded mentions
+                  │ m         members (not presence)
+                  │ R         reconnect + refresh
+                  │ q         quit   •   Ctrl-C   exit now
+                  │ DEMO      + incoming   •   D drop + recover
+                  │
+                  │
+                  │
+                  │
+                  │ ^U detach | Sven: @Ada can you try a reply from the terminal
+                  │ Builders > Čau!
+                  │              hello
+ NORMAL  Ada#4vJ9J  follow  i write  r reply  ? help

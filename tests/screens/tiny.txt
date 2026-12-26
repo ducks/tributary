@@ -1,0 +1,2 @@
+Resize to 44x10
+q quit / Ctrl-C

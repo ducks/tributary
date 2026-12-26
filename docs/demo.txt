@@ -1,0 +1,28 @@
+ ⑂ Tributary               # Placeville                                                       DEMO live
+  Builders               │  03:35 Lin#8qbHb      ↳ original unavailable
+> Placeville             │                       This is the version I ran on the train yesterday.
+  General                │  03:38 Sven           https://example.invalid/builds/tributary/compare/638756
+                         │                       7823456782345678234567823456782345678234567823456782345
+                         │                       6782345678234567823456782345678234567823
+                         │  03:40 Lin#GgBaC      Příliš žluťoučký kůň úpěl ďábelské ódy.
+                         │  03:42 Eliška         Åsa kör testet på nytt. Tack!
+                         │  03:44 Lin#8qbHb      Here’s the small reproducer.
+                         │  03:47 Sven           fn main() {
+                         │                           let rooms = ["north", "south"];
+                         │                           for room in rooms {
+                         │                               println!("{room}");
+                         │                           }
+                         │                       }
+                         │  03:49 Lin#GgBaC      No duplicates on my side. 🚀 👍 3
+                         │  03:51 Eliška         I switched back and the draft was still there. (edited)
+                         │  03:54 Lin#8qbHb      The anchor survived the resize too.
+                         │  03:56 Sven           ↳ Lin#8qbHb: The anchor survived the resize too
+                         │                       Thanks for checking!
+                         │  03:58 Lin#GgBaC      @Ada can you try a reply from the terminal?
+                         │  06:20 Lin#8qbHb      New build ready for review.
+                         │> 06:22 you            ↳ Lin#8qbHb: New build ready for review.
+                         │                       Looks good.
+                         │                         Ready for review!
+                         │
+                         │ Placeville >
+ NORMAL  Ada#4vJ9J  follow  observed in room

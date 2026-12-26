@@ -1,0 +1,16 @@
+ # Builders                                       DEMO live
+  01:30 Sven        No duplicates on my side. 🚀  👍  3
+  01:32 Lin#GgBaC   I switched back and the draft was still
+                    there. (edited)
+  01:34 Eliška      The anchor survived the resize too.
+  01:37 Lin#8qbHb   ↳ Eliška: The anchor survived the resize
+                    too
+                    Thanks for checking!
+> 01:39 Sven        @Ada can you try a reply from the
+                    terminal?
+
+
+ ^U detach | Sven: @Ada can you try a reply from the termina
+ Builders > Čau!
+              hello
+ INSERT  Ada#4vJ9J  follow  Enter send  ^N newline  Esc keep

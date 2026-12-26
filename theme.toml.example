@@ -1,0 +1,6 @@
+border_focused = "green"
+text = "white"
+text_selected = "black"
+background_selected = "green"
+footer_text = "white"
+artist_text = "cyan"

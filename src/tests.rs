@@ -1,0 +1,230 @@
+use super::*;
+use crate::{
+    editor::{Editor, clean, wrap},
+    transport::ResultEvent,
+    wire::{Change, Msg},
+};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::{backend::TestBackend, style::Color};
+use unicode_width::UnicodeWidthStr;
+fn msg(id: i64, at: i64) -> Msg {
+    Msg {
+        id: id.to_string(),
+        at,
+        text: "same".into(),
+        ..Default::default()
+    }
+}
+#[test]
+fn replay_and_stale_snapshots() {
+    let mut r = Room::default();
+    for id in [3, 2, 1, 2] {
+        r.apply(Change::Post(msg(id, 1)), None)
+    }
+    assert_eq!(r.messages.len(), 3);
+    let t = r.clock;
+    let mut edit = msg(2, 1);
+    edit.edited = true;
+    edit.text = "new".into();
+    r.apply(Change::Post(edit), None);
+    r.apply(Change::Remove("1".into()), None);
+    let mut old = msg(2, 1);
+    old.edited = true;
+    r.apply(Change::Post(old), Some(t));
+    r.apply(Change::Post(msg(1, 1)), Some(t));
+    assert_eq!(r.messages.len(), 2);
+    assert_eq!(r.messages[0].text, "new");
+}
+#[test]
+fn anchors_unread_and_retention() {
+    let mut r = Room::default();
+    for i in 1..401 {
+        r.apply(Change::Post(msg(i, i)), None)
+    }
+    r.pick(120, false);
+    let anchor = r.selected.clone();
+    for i in [401, 402, 402] {
+        r.apply(Change::Post(msg(i, i)), None)
+    }
+    assert_eq!(r.messages.len(), 400);
+    assert_eq!(r.selected, anchor);
+    assert_eq!(r.unread.len(), 2);
+    r.pick(999, true);
+    assert!(r.unread.is_empty());
+    assert_eq!(r.selected, "402")
+}
+#[test]
+fn stale_session_and_backoff() {
+    let mut a = App::demo();
+    a.generation = 3;
+    a.receive(
+        ResultEvent {
+            generation: 2,
+            room: a.room().key.clone(),
+            job: Job::Stream,
+            result: Err(Failure::Timeout),
+        },
+        100,
+        0,
+    );
+    assert!(a.retry.is_none());
+    a.retry_later(100, 50, Failure::Exited(75));
+    assert_eq!(a.retry, Some(1150));
+    a.retry_later(2000, 0, Failure::Exited(1));
+    assert_eq!(a.retry, Some(4000));
+    for _ in 0..10 {
+        a.retry_later(0, 0, Failure::Timeout)
+    }
+    assert_eq!(a.retry, Some(30000));
+    a.retry_later(0, 0, Failure::Exited(2));
+    assert!(a.retry.is_none())
+}
+#[test]
+fn focus_draft_and_late_acceptance() {
+    use Action::*;
+    let mut a = App::demo();
+    a.reduce(Focus);
+    a.reduce(Step(1));
+    assert_ne!(a.open, a.highlight);
+    let id = a.room().selected.clone();
+    a.reduce(Compose(true));
+    a.reduce(Paste("hello".into()));
+    let Effect::Send(Job::Write { rev, parent, .. }) = a.reduce(Open) else {
+        panic!()
+    };
+    assert_eq!(parent, Some(id));
+    a.reduce(Compose(false));
+    a.reduce(Paste("!".into()));
+    assert!(matches!(a.reduce(Open), Effect::None));
+    a.reduce(Escape);
+    a.reduce(Focus);
+    a.reduce(Open);
+    assert!(a.room().draft.text.is_empty());
+    a.rooms[0].finish(rev, Ok(Data::Accepted("42".into())));
+    assert_eq!(a.rooms[0].draft.text, "hello!");
+    assert!(a.rooms[0].reply.is_some());
+    a.reduce(Quit);
+    assert_eq!(a.mode, Mode::Quit)
+}
+#[test]
+fn ambiguous_write_does_not_resend() {
+    use Action::*;
+    let mut a = App::demo();
+    a.reduce(Compose(false));
+    a.reduce(Paste("draft".into()));
+    a.reduce(Open);
+    a.active().finish(1, Err(Failure::Timeout));
+    a.reduce(Compose(false));
+    assert!(matches!(a.reduce(Open), Effect::None));
+    assert_eq!(a.room().draft.text, "draft")
+}
+#[test]
+fn unicode_paste_and_width() {
+    let mut e = Editor::default();
+    e.insert("ä界e\u{301}👩🏽‍💻");
+    e.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+    assert_eq!(e.text, "ä界e\u{301}");
+    e.key(KeyEvent::new(KeyCode::Backspace, KeyModifiers::NONE));
+    assert_eq!(e.text, "ä界");
+    assert!(wrap("a界界e\u{301}🇸🇪", 3).iter().all(|s| s.width() <= 3));
+    assert_eq!(clean("a\x1b[2J\x1b]52;c;abc\x07b\r\n  c"), "ab\n  c");
+    assert!(!e.insert(&"x".repeat(17000)));
+}
+#[test]
+fn identity_and_mention_boundaries() {
+    let key = "1".repeat(32);
+    assert!(wire::key(&key));
+    assert!(!wire::key("11111"));
+    let v = serde_json::json!({"message_id":"-1","content":"č@Å","timestamp":"2026-12-26T12:01:01Z","author_verifying_key":"11111","mentions":[{"start":1,"end":5,"verifying_key":key},{"start":2,"end":5,"verifying_key":key}]});
+    let Some(Change::Post(m)) = wire::decode(&v, None) else {
+        panic!()
+    };
+    assert_eq!(m.mentions, vec![key]);
+    assert!(m.author.is_empty());
+}
+#[test]
+fn theme_mapping() {
+    let t = Theme::parse(include_str!("../theme.toml.example"), "dark", false).unwrap();
+    assert_eq!(t.accent, Color::Green);
+    assert_eq!(t.speaker, Color::Cyan);
+    assert_eq!(t.selected, Color::Black);
+    assert_eq!(t.bg, Color::Green);
+    assert_eq!(t.footer, Color::White);
+    assert_eq!(t.text, Color::White);
+    assert_eq!(
+        Theme::parse("artist_text='#102030'", "light", false)
+            .unwrap()
+            .speaker,
+        Color::Rgb(16, 32, 48)
+    );
+}
+fn screen(a: &App, name: &str, w: u16, h: u16) {
+    let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+    term.draw(|f| ui::render(f, a, Theme::default())).unwrap();
+    let b = term.backend().buffer();
+    let mut text = String::new();
+    for y in 0..h {
+        let line: String = (0..w).map(|x| b[(x, y)].symbol()).collect();
+        text.push_str(line.trim_end());
+        text.push('\n')
+    }
+    let path = format!("tests/screens/{name}.txt");
+    let text = format!("{}\n", text.trim_end());
+    if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+        std::fs::write(&path, &text).unwrap()
+    }
+    assert_eq!(text, std::fs::read_to_string(path).unwrap());
+}
+#[test]
+fn layouts() {
+    let mut a = App::demo();
+    screen(&a, "wide", 120, 36);
+    a.reduce(Action::Focus);
+    screen(&a, "normal", 80, 24);
+    a.reduce(Action::Compose(true));
+    a.reduce(Action::Paste("Čau!\n  hello".into()));
+    screen(&a, "narrow", 60, 16);
+    a.reduce(Action::Escape);
+    a.reduce(Action::Search);
+    screen(&a, "search", 80, 24);
+    a.reduce(Action::Escape);
+    a.reduce(Action::Help);
+    screen(&a, "help", 80, 24);
+    screen(&a, "tiny", 30, 7);
+    a.mode = Mode::Normal;
+    a.active().messages.clear();
+    a.active().draft = Editor::default();
+    a.active().reply = None;
+    screen(&a, "empty", 60, 16);
+    a.retry_later(0, 0, Failure::Unavailable);
+    screen(&a, "missing", 80, 24);
+    a.retry_later(0, 0, Failure::Exited(75));
+    screen(&a, "disconnected", 60, 16)
+}
+#[test]
+fn printable_shortcuts_are_text() {
+    let mut a = App::demo();
+    a.reduce(Action::Compose(false));
+    for c in "q?i@r/G ".chars() {
+        a.reduce(input::action(
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE),
+            a.mode,
+        ));
+    }
+    assert_eq!(a.room().draft.text, "q?i@r/G ");
+    a.reduce(Action::Escape);
+    a.reduce(Action::Mentions);
+    assert!(a.room().paused);
+    assert!(a.room().current().unwrap().mentions.contains(&a.room().me));
+}
+#[test]
+fn paging_within_a_long_post() {
+    let mut a = App::demo();
+    a.page = 10;
+    a.simulate(&"界".repeat(1000), false, None);
+    let id = a.room().selected.clone();
+    let action = ui::page(&a, 60, false, Theme::default());
+    a.reduce(action);
+    assert_eq!(a.room().selected, id);
+    assert!(a.room().line > 0);
+}

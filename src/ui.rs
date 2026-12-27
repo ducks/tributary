@@ -106,7 +106,9 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         return;
     }
     let r = a.room();
-    let side = if w >= 100 {
+    let side = if a.direct {
+        0
+    } else if w >= 100 {
         26
     } else if w >= 72 {
         19
@@ -163,8 +165,61 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
     }
     let tag = format!(" {demo}{} ", a.state);
     let left = width.saturating_sub(tag.len() as u16);
-    row(f, side, 0, left, format!(" # {}", r.name), bold);
-    row(f, side + left, 0, width - left, tag, accent);
+    if !a.direct && a.mode != Mode::Compose {
+        row(f, side, 0, left, format!(" # {}", r.name), bold);
+        row(f, side + left, 0, width - left, tag, accent);
+    }
+    if a.direct {
+        let (name, key) = &r.roster[1];
+        let transport = if a.demo {
+            "DEMO"
+        } else if a.exposed {
+            "ARGV!"
+        } else if a.allow {
+            "stdin"
+        } else {
+            "read"
+        };
+        let route = format!(
+            " DIRECT {}#{} via {} {}",
+            fit(name, 7).trim(),
+            short(key),
+            fit(&r.name, if w >= 54 { 14 } else { 8 }).trim(),
+            transport
+        );
+        row(
+            f,
+            0,
+            0,
+            w,
+            format!("{route}  {}  as {}", a.state, r.nick),
+            accent,
+        );
+    } else if a.mode == Mode::Compose {
+        let channel = if a.demo {
+            "DEMO"
+        } else if a.protected[usize::from(r.reply.is_some())] {
+            "stdin"
+        } else if a.allow {
+            "ARGV!"
+        } else {
+            "read"
+        };
+        row(
+            f,
+            side,
+            0,
+            width,
+            format!(
+                " ROOM {}#{} as {} {}",
+                fit(&r.name, 9).trim(),
+                short(&r.key),
+                fit(&r.nick, 7).trim(),
+                channel
+            ),
+            accent,
+        )
+    }
     let status = if a.mode == Mode::Quit {
         "Discard unsent work? q confirm / Esc back".into()
     } else {
@@ -184,7 +239,11 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         } else if !r.receipt.is_empty() {
             &r.receipt
         } else {
-            "i write  r reply  ? help"
+            if a.direct {
+                "i write  R refresh  a invite  Esc room"
+            } else {
+                "i write  m members  I identity  ? help"
+            }
         };
         format!(
             " {mode}  {}#{}  {follow}  {hint}",
@@ -203,6 +262,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
     let prefix = match a.mode {
         Mode::Search => "/ loaded: ".into(),
         Mode::Switch => "Room: ".into(),
+        _ if a.direct => format!(" DM {} > ", short(&r.roster[1].1)),
         _ => format!(" {} > ", fit(&r.name, 14.min(width as usize / 4)).trim()),
     };
     let pw = prefix.width() as u16;
@@ -341,7 +401,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
             width,
             if a.state == "unavailable" {
                 " Check riverctl --version and profile"
-            } else if a.state == "live" {
+            } else if matches!(a.state, "live" | "snapshot") {
                 " No messages loaded"
             } else {
                 " Waiting for history | R retry"
@@ -364,8 +424,18 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
                 .collect(),
         ),
         Mode::Members => (
-            "Members / not presence",
-            r.roster.iter().map(|(n, k)| format!("{n}  {k}")).collect(),
+            "Members   d direct",
+            r.roster
+                .iter()
+                .enumerate()
+                .map(|(i, (n, k))| {
+                    format!(
+                        "{} {}  {k}",
+                        if i == a.overlay { ">" } else { " " },
+                        fit(n, 14).trim()
+                    )
+                })
+                .collect(),
         ),
         Mode::Switch => (
             "Open room",
@@ -381,7 +451,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
                 .collect(),
         ),
         Mode::Inspect => (
-            "Message",
+            "Message   d direct",
             r.current()
                 .map(|m| {
                     wrap(
@@ -404,7 +474,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
     f.render_widget(Clear, rect);
     row(f, side, 1, width, format!(" {title}    Esc close"), accent);
     let max = end as usize - 2;
-    let skip = if a.mode == Mode::Switch {
+    let skip = if matches!(a.mode, Mode::Switch | Mode::Members) {
         items
             .iter()
             .position(|l| l.starts_with('>'))

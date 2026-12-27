@@ -24,6 +24,8 @@ pub enum Job {
     History(u64),
     Stream,
     Write {
+        attempt: u64,
+        protected: bool,
         rev: u64,
         parent: Option<String>,
         body: String,
@@ -109,7 +111,7 @@ impl Client {
         }
     }
 
-    fn command(&self) -> Command {
+    pub fn command(&self) -> Command {
         let mut c = Command::new(&self.bin);
         c.args([
             "--no-version-check",
@@ -126,6 +128,24 @@ impl Client {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::process::CommandExt;
+            let parent = std::process::id();
+            // SAFETY: after fork only issue Linux syscalls, without acquiring
+            // locks or allocating. Check for parent death before prctl as well.
+            unsafe {
+                c.pre_exec(move || {
+                    if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    if libc::getppid() as u32 != parent {
+                        return Err(io::Error::from_raw_os_error(libc::ECHILD));
+                    }
+                    Ok(())
+                });
+            }
+        }
         c
     }
     fn launch(&self, key: &str, job: &Job) -> io::Result<Child> {
@@ -145,29 +165,30 @@ impl Client {
                 "--initial-messages",
                 "50",
             ]),
-            Job::Write { parent, body, .. } => match parent {
-                Some(id) => c.args(["message", "reply", key, "--", id, body]),
-                None => c.args(["message", "send", key, "--", body]),
-            },
-        };
-        #[cfg(target_os = "linux")]
-        {
-            use std::os::unix::process::CommandExt;
-            let parent = std::process::id();
-            // SAFETY: after fork only issue Linux syscalls, without acquiring
-            // locks or allocating. Check for parent death before prctl as well.
-            unsafe {
-                c.pre_exec(move || {
-                    if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0 {
-                        return Err(io::Error::last_os_error());
-                    }
-                    if libc::getppid() as u32 != parent {
-                        return Err(io::Error::from_raw_os_error(libc::ECHILD));
-                    }
-                    Ok(())
-                });
+            Job::Write {
+                parent,
+                body,
+                protected,
+                ..
+            } => {
+                c.args([
+                    "message",
+                    if parent.is_some() { "reply" } else { "send" },
+                    key,
+                ]);
+                if *protected {
+                    c.arg("--stdin").stdin(Stdio::piped());
+                }
+                c.arg("--");
+                if let Some(id) = parent {
+                    c.arg(id);
+                }
+                if !protected {
+                    c.arg(body);
+                }
+                &mut c
             }
-        }
+        };
         c.spawn()
     }
 }
@@ -258,12 +279,16 @@ struct Task {
     start: Instant,
     rx: Receiver<Data>,
     reader: Option<JoinHandle<Result<(), Failure>>>,
+    writer: Option<JoinHandle<io::Result<()>>>,
     drain: Option<JoinHandle<()>>,
 }
 impl Drop for Task {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        if let Some(h) = self.writer.take() {
+            let _ = h.join();
+        }
         if let Some(h) = self.reader.take() {
             let _ = h.join();
         }
@@ -288,7 +313,8 @@ impl Pool {
         generation: u64,
         job: Job,
     ) -> Result<(), Failure> {
-        if self.0.len() >= 10 {
+        // Reserve the tenth subprocess slot for the foreground service.
+        if self.0.len() >= 9 {
             return Err(Failure::Overflow);
         }
         if matches!(job, Job::History(_)) && self.0.iter().any(|t| matches!(t.job, Job::History(_)))
@@ -297,6 +323,21 @@ impl Pool {
         }
         let mut child = c.launch(&key, &job).map_err(|_| Failure::Unavailable)?;
         let (tx, rx) = mpsc::sync_channel(128);
+        let writer = if let Job::Write {
+            protected: true,
+            body,
+            ..
+        } = &job
+        {
+            let mut pipe = child.stdin.take().unwrap();
+            let body = body.clone();
+            Some(thread::spawn(move || {
+                use std::io::Write;
+                pipe.write_all(body.as_bytes())
+            }))
+        } else {
+            None
+        };
         let out = child.stdout.take().unwrap();
         let mut err = child.stderr.take().unwrap();
         let (j, k) = (job.clone(), key.clone());
@@ -312,6 +353,7 @@ impl Pool {
             start: Instant::now(),
             rx,
             reader,
+            writer,
             drain,
         });
         Ok(())
@@ -362,7 +404,13 @@ impl Pool {
                 }
             }
             let code = status.and_then(|s| s.code()).unwrap_or(-1);
-            let result = if matches!(read, Err(Failure::Overflow)) {
+            let incomplete = t
+                .writer
+                .take()
+                .is_some_and(|w| !matches!(w.join(), Ok(Ok(()))));
+            let result = if incomplete {
+                Err(Failure::Malformed)
+            } else if matches!(read, Err(Failure::Overflow)) {
                 Err(Failure::Overflow)
             } else if stream || code != 0 {
                 Err(Failure::Exited(code))

@@ -21,6 +21,14 @@ Press Space, type `place`, then press Enter to open Placeville. Press `+` to sim
 
 Both screenshots show the offline demo in WezTerm. Press `D` to simulate a dropped stream and recover a missed post. Press `G` to resume following.
 
+## Identity and direct messages
+
+**I** opens Identity. Inspect the full room owner and member keys, press **b** for a backup or **r** for restore. Anyone with an unencrypted export can act as you. Use an encrypted vault. Prove the backup in a separate profile before depending on it. See [the recovery guide](docs/recovery.md) for browser access, an intact profile, a backup or lost keys.
+
+For an offline walkthrough, run `make demo`, press Space, type `place`, then Enter. Press **I** to see Alice's identity and missing backup reminder. Esc returns to the room. Press **m**, select Bob and press **d**. Check **DIRECT** and the carrier room before typing. Press **a** to review the simulated Builders invitation and Esc to cancel. Use **i** to write, Esc to keep a draft, **D** to simulate a disconnect and Esc to return to the room. Reopen Bob to find the private draft. Demo actions never export files or contact River. [Narrow terminal capture](tests/screens/dm-narrow.txt)
+
+Live threads refresh while open. **R** requests a fresh snapshot. The CLI may only have an outgoing copy on the sending device. A local observation does not verify delivery. A room switch never moves a DM draft into public chat.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
@@ -31,14 +39,17 @@ Both screenshots show the offline demo in WezTerm. Press `D` to simulate a dropp
 | Ctrl-N, Enter, Esc | Newline, send, leave draft in memory. Ctrl-J also works where distinct. |
 | Home End, Ctrl-Left Ctrl-Right | Draft edges and word movement |
 | /, n N, @ | Search loaded messages, traverse matches, find structured mentions of your room key |
-| m, ?, R | Membership, help, reconnect and refresh recent history |
+| m, d | Choose a member with j/k and open a DM, or press d on another author’s post |
+| a, v | Review an incoming invitation, or select another room to invite the recipient into. Confirm with y. |
+| I | Identity, list, backup, restore and create a private (c) or public (C) room |
+| ?, R | Help, reconnect or refresh |
 | q, Ctrl-C | Quit with draft protection, exit immediately |
 
 The composer names the open destination. An asterisk marks a draft. A question mark beside an inactive room means activity is unknown. Scrolling pauses follow. The + count covers observed new messages while paused. Search, read markers, drafts and positions last only for this process. Times are UTC. All views have bounded retention.
 
 ## Connect deliberately
 
-Use the tested riverctl 0.2.37 and a running Freenet node. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. Join through upstream tooling using `riverctl invite accept --help` and the intended profile. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
+Use the tested riverctl 0.2.37 and a running Freenet node. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. For a raw invitation use a trusted client with private entry. The tested CLI takes the code on its command line. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
 
     tributary --doctor
     tributary --doctor --probe
@@ -49,9 +60,9 @@ Plain --doctor stays offline and checks local configuration and the executable v
 
 For a disposable connectivity test, run `make probe-lab`. It exercises a real private node and an invalid endpoint without creating rooms.
 
-The default client is read-only for chat sends. **The pinned CLI exposes sent text in process arguments, including private replies.** Only pass --allow-argv when that exposure to process viewers is acceptable. Pending means the command is running, CLI accepted means the CLI returned an ID, observed means the ID was seen locally. None guarantees peer receipt. For an unknown outcome check history before retrying. Tributary never retries a send itself.
+Tributary checks each send command for stdin support after approval. The original 0.2.37 build requires positional bodies. A newer build with the same version supports stdin for room sends and replies. **Neither tested build offers protected DM input.** Unsupported sends are disabled by default. `--allow-argv` permits public room bodies in process arguments. `--allow-dm-argv` separately permits private bodies there. Other process viewers may read them. Avoid both flags for sensitive messages. A failed protected send never falls back to argv. Pending means the command is running, CLI accepted means the CLI returned an ID, observed means the ID was seen locally. None guarantees peer receipt. For an unknown outcome check history before retrying. Tributary never retries a send itself.
 
-Use --room with a full owner key, --riverctl with the executable path, --node-url with a ws or wss URL and --river-config-dir with an absolute profile directory. Options override config.toml. The default directory follows RIVER_CONFIG_DIR then XDG_DATA_HOME/river or ~/.local/share/river. The endpoint defaults to ws://127.0.0.1:7509/v1/contract/command?encodingProtocol=native. Unset signing overrides before launching. No automatic gateway or identity fallback. A missing binary calls for --doctor or --demo. If a room is missing, check the profile and reopen after joining. For stale timelines try R. History and stream gaps can outlast upstream retention.
+Use --room with a full owner key, --riverctl with the executable path, --node-url with a ws or wss URL and --river-config-dir with an absolute profile directory. Use --profile with a name from [profiles] to select a directory at startup. Restart to switch. Options override config.toml. The default directory follows RIVER_CONFIG_DIR then XDG_DATA_HOME/river or ~/.local/share/river. The endpoint defaults to ws://127.0.0.1:7509/v1/contract/command?encodingProtocol=native. Unset signing overrides before launching. No automatic gateway or identity fallback. A missing binary calls for --doctor or --demo. If a room is missing, check the profile and reopen after joining. For stale timelines try R. History and stream gaps can outlast upstream retention.
 
 Settings live under $XDG_CONFIG_HOME/tributary or ~/.config/tributary. See config.toml.example and theme.toml.example. Default dark accents respect the terminal background. Use light, mono, NO_COLOR or --ascii as needed. See docs/shell-family.md for the tested shelltrax mapping. Tributary writes no transcript or drafts. The River CLI maintains its own profile and secrets.
 
@@ -60,6 +71,7 @@ Settings live under $XDG_CONFIG_HOME/tributary or ~/.config/tributary. See confi
     make help
     make ci
     make integration
+    make recovery
     make release
 
 Portable checks use Python 3.11+ with pyte 0.8.2 and Linux PTYs. Integration requires the opt-in private Berth tools in docs/riverctl.md. On this development machine they have been staged under ignored target paths. Run integration before make clean, which removes all local build and test tools under target plus dist. Release creates a local binary and SHA256SUMS only.
@@ -75,4 +87,4 @@ For a separate unprivileged demo with a terminal
     docker build -t tributary:local .
     docker run --rm -it tributary:local
 
-See docs/adr-001.md for the transport decision and docs/verification.md for test details. Next priorities are protected input upstream, reliable change tracking for older messages and a matching browser generation for a separate UI interoperability run.
+See docs/adr-001.md for the transport decision and docs/verification.md for test details. See [the Milestone 2 report](docs/milestone-2.md) for test coverage, limitations and the upstream DM stdin request.

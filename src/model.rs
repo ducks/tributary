@@ -19,9 +19,12 @@ pub struct Room {
     pub query: String,
     pub mentions: bool,
     pub me: String,
+    last_identity: String,
+    pub identity_changed: bool,
     pub nick: String,
     pub roster: Vec<(String, String)>,
     pub pending: bool,
+    attempt: u64,
     pub receipt: String,
     accepted: Option<String>,
     deleted: VecDeque<String>,
@@ -138,7 +141,10 @@ impl Room {
         }
         false
     }
-    pub fn finish(&mut self, rev: u64, result: Result<Data, Failure>) {
+    pub fn finish(&mut self, attempt: u64, rev: u64, result: Result<Data, Failure>) {
+        if !self.pending || self.attempt != attempt {
+            return;
+        }
         self.pending = false;
         match result {
             Ok(Data::Accepted(id)) => {
@@ -177,6 +183,10 @@ pub enum Mode {
     Quit,
 }
 pub enum Action {
+    Identity,
+    Direct,
+    Accept,
+    Invite,
     Key(KeyEvent),
     Paste(String),
     Open,
@@ -210,6 +220,8 @@ pub enum Effect {
 }
 #[derive(Default)]
 pub struct App {
+    pub direct: bool,
+    pub exposed: bool,
     pub rooms: Vec<Room>,
     pub open: usize,
     pub highlight: usize,
@@ -218,6 +230,9 @@ pub struct App {
     pub input: Editor,
     pub demo: bool,
     pub allow: bool,
+    pub protected: [bool; 2],
+    pub tiny: bool,
+    pub private_drafts: bool,
     pub state: &'static str,
     pub note: String,
     pub generation: u64,
@@ -270,10 +285,10 @@ impl App {
         .into()
     }
     pub fn receive(&mut self, e: ResultEvent, now: u64, jitter: u64) {
-        if let Job::Write { rev, .. } = e.job {
+        if let Job::Write { attempt, rev, .. } = e.job {
             let unknown = e.result.is_err();
             if let Some(r) = self.rooms.iter_mut().find(|r| r.key == e.room) {
-                r.finish(rev, e.result)
+                r.finish(attempt, rev, e.result)
             }
             if self.room().key == e.room {
                 self.note.clear();
@@ -286,6 +301,12 @@ impl App {
         }
         match e.result {
             Ok(Data::Identity(n, k)) => {
+                if !k.is_empty() {
+                    if !self.room().last_identity.is_empty() && self.room().last_identity != k {
+                        self.active().identity_changed = true;
+                    }
+                    self.active().last_identity = k.clone();
+                }
                 self.active().nick = n;
                 self.active().me = k
             }
@@ -351,6 +372,9 @@ impl App {
                 }
                 _ => self.mode = Mode::Normal,
             }
+            if self.mode == Mode::Members {
+                self.overlay = self.overlay.min(self.room().roster.len().saturating_sub(1))
+            }
             return Effect::None;
         }
         let mut action = a;
@@ -370,7 +394,11 @@ impl App {
                     true
                 }
                 Open if compose => {
-                    if !self.allow {
+                    if self.tiny {
+                        return Effect::None;
+                    }
+                    let protected = self.protected[usize::from(self.room().reply.is_some())];
+                    if !self.allow && !protected {
                         self.note = "Read only • see --allow-argv".into();
                         return Effect::None;
                     }
@@ -382,10 +410,13 @@ impl App {
                     if r.draft.text.trim().is_empty() || r.pending {
                         return Effect::None;
                     }
+                    r.attempt += 1;
                     r.pending = true;
                     r.receipt = "pending".into();
                     r.accepted = None;
                     let j = Job::Write {
+                        attempt: r.attempt,
+                        protected,
                         rev: r.draft.rev,
                         parent: r.reply.as_ref().map(|x| x.0.clone()),
                         body: r.draft.text.clone(),
@@ -434,10 +465,11 @@ impl App {
         self.note.clear();
         match action {
             Quit => {
-                if self
-                    .rooms
-                    .iter()
-                    .any(|r| !r.draft.text.is_empty() || r.pending)
+                if self.private_drafts
+                    || self
+                        .rooms
+                        .iter()
+                        .any(|r| !r.draft.text.is_empty() || r.pending)
                 {
                     self.mode = Mode::Quit
                 } else {
@@ -520,7 +552,15 @@ impl App {
                 }
                 .into();
             }
-            Members => self.mode = Mode::Members,
+            Members => {
+                self.overlay = self
+                    .room()
+                    .roster
+                    .iter()
+                    .position(|(_, k)| *k != self.room().me)
+                    .unwrap_or(0);
+                self.mode = Mode::Members
+            }
             Help => self.mode = Mode::Help,
             Retry => return Effect::Connect,
             Incoming if self.demo => self.simulate("New build ready for review.", false, None),

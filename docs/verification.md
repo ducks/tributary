@@ -25,3 +25,11 @@ Linux x86_64. Minimum tested compiler rustc 1.100.1 (20ddd0171), stable Cargo 1.
 ## River readiness
 
 GitHub Actions portable checks passed for main at 21209ad in run 51983854176. On feature/river-readiness, make ci, make probe-lab and make release passed locally. The probe connected to the isolated node, rejected an invalid WebSocket route and left no profile artifacts. Fake CLI tests exercised malformed option combinations and a JSON error with a successful exit code. No public endpoint was contacted by the probe.
+
+## Milestone 2
+
+The earlier test count and browser exclusions describe the baseline. See [Milestone 2](milestone-2.md) for the current matrix. Run `make recovery` separately from portable CI. It uses the same private namespace checks as integration and a longer bounded deadline for two-room recovery. The synthetic bootstrap invitation travels via upstream argv during provisioning. Network namespaces do not hide process arguments from host observers. Never substitute personal profiles, real invitations or sensitive text.
+
+The checked-in direct snapshots come from the TestBackend with fictional data. Regenerate with `UPDATE_SNAPSHOTS=1 cargo test --locked` only when reviewing intentional layout changes. The fake CLI models stdin support separately for public and private operations. The tested real binaries have no private stdin input.
+
+The extended `TEST_TIMEOUT=1 PYTHONPATH=target/py python3 tests/fake.py` run passed. The simulated hang exceeded 45 seconds, preserved the draft and produced an unknown outcome. Reconnect did not submit another write.

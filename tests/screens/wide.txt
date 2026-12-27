@@ -33,4 +33,4 @@
                          │                       Thanks for checking!
                          │> 01:39 Sven           @Ada can you try a reply from the terminal?
                          │ Builders >
- NORMAL  Ada#4vJ9J  follow  i write  r reply  ? help
+ NORMAL  Ada#4vJ9J  follow  i write  m members  I identity  ? help

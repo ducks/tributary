@@ -25,13 +25,13 @@ def outer(mode):
         (root / "berth.toml").write_text(
             'schema_version=1\n[project]\nname="tributary"\n[network]\nnodes=3\n'
         )
-        env = dict(
-            PATH=os.environ["PATH"],
-            HOME=d,
-            TMPDIR=d,
-            LANG="C.UTF-8",
-            PYTHONPATH=os.environ.get("PYTHONPATH", ""),
-        )
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": d,
+            "TMPDIR": d,
+            "LANG": "C.UTF-8",
+            "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
+        }
         for key in (
             "CONFIG_HOME",
             "STATE_HOME",
@@ -96,7 +96,7 @@ def outer(mode):
                 ns,
                 d,
                 mode,
-                timeout=540,
+                timeout=1400 if mode == "--recovery" else 540,
             )
         finally:
             run("down")
@@ -130,7 +130,9 @@ def inside(ns, d, mode):
 
     def cli(i, *args):
         try:
-            p = sp.run(base(i) + list(args), capture_output=True, timeout=90)
+            p = sp.run(
+                base(i) + list(args), check=False, capture_output=True, timeout=90
+            )
             if p.returncode:
                 print("failed", args[:2], p.returncode, file=sys.stderr)
                 raise SystemExit(1)
@@ -154,6 +156,7 @@ def inside(ns, d, mode):
                 "--river-config-dir",
                 str(Path(d, "2")),
             ],
+            check=False,
             capture_output=True,
             timeout=15,
             text=True,
@@ -178,6 +181,12 @@ def inside(ns, d, mode):
     if mode == "--probe-only":
         return
 
+    if mode == "--stdin-only":
+        for verb in ("send", "reply"):
+            help_text = sp.check_output(
+                base(2) + ["message", verb, "--help"], timeout=5
+            )
+            require(b"--stdin" in help_text, "Missing room stdin support")
     key = cli(
         2, "room", "create", "--private", "--name", "Builders", "--nickname", "Alice"
     )["owner_key"]
@@ -192,6 +201,12 @@ def inside(ns, d, mode):
     print("Distinct identities", file=sys.stderr)
     from terminal import Session
 
+    if mode == "--recovery":
+        from recovery import recovery
+
+        recovery(d, base, cli, key, alice, who(3))
+        print("Recovery passed", file=sys.stderr)
+        return
     second = cli(
         2, "room", "create", "--private", "--name", "General", "--nickname", "Alice"
     )["owner_key"]
@@ -200,7 +215,7 @@ def inside(ns, d, mode):
         return Session(
             "--room",
             key,
-            "--allow-argv",
+            *([] if mode == "--stdin-only" else ["--allow-argv"]),
             "--river-config-dir",
             d + "/2",
             "--node-url",
@@ -274,7 +289,11 @@ def inside(ns, d, mode):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 1 or sys.argv[1:] == ["--probe-only"]:
+    if len(sys.argv) == 1 or sys.argv[1:] in (
+        ["--probe-only"],
+        ["--recovery"],
+        ["--stdin-only"],
+    ):
         outer(sys.argv[1] if len(sys.argv) > 1 else "--full")
     else:
         inside(*sys.argv[1:])

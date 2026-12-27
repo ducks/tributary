@@ -89,7 +89,13 @@ fn focus_draft_and_late_acceptance() {
     let id = a.room().selected.clone();
     a.reduce(Compose(true));
     a.reduce(Paste("hello".into()));
-    let Effect::Send(Job::Write { rev, parent, .. }) = a.reduce(Open) else {
+    let Effect::Send(Job::Write {
+        attempt,
+        rev,
+        parent,
+        ..
+    }) = a.reduce(Open)
+    else {
         panic!()
     };
     assert_eq!(parent, Some(id));
@@ -100,7 +106,7 @@ fn focus_draft_and_late_acceptance() {
     a.reduce(Focus);
     a.reduce(Open);
     assert!(a.room().draft.text.is_empty());
-    a.rooms[0].finish(rev, Ok(Data::Accepted("42".into())));
+    a.rooms[0].finish(attempt, rev, Ok(Data::Accepted("42".into())));
     assert_eq!(a.rooms[0].draft.text, "hello!");
     assert!(a.rooms[0].reply.is_some());
     a.reduce(Quit);
@@ -113,7 +119,7 @@ fn ambiguous_write_does_not_resend() {
     a.reduce(Compose(false));
     a.reduce(Paste("draft".into()));
     a.reduce(Open);
-    a.active().finish(1, Err(Failure::Timeout));
+    a.active().finish(1, 1, Err(Failure::Timeout));
     a.reduce(Compose(false));
     assert!(matches!(a.reduce(Open), Effect::None));
     assert_eq!(a.room().draft.text, "draft")
@@ -227,4 +233,73 @@ fn paging_within_a_long_post() {
     a.reduce(action);
     assert_eq!(a.room().selected, id);
     assert!(a.room().line > 0);
+}
+
+#[test]
+fn direct_layout_and_routing() {
+    use Action::*;
+    let mut c = Controller {
+        app: App::demo(),
+        pool: Pool::default(),
+        client: None,
+        started: 0,
+        second: false,
+    };
+    let mut w = workspace::Workspace::default();
+    c.app.open = 1;
+    c.app.highlight = 1;
+    c.app.reduce(Members);
+    c.app.overlay = 0;
+    w.act(&mut c, Direct, 0);
+    assert!(!w.view(&c).direct);
+    c.app.overlay = 1;
+    w.act(&mut c, Direct, 0);
+    assert!(w.view(&c).direct);
+    w.act(&mut c, Compose(false), 1);
+    w.act(&mut c, Paste("DM for Bob 界".into()), 1);
+    for (name, width, height) in [
+        ("dm-wide", 120, 36),
+        ("dm-normal", 80, 24),
+        ("dm-narrow", 60, 16),
+        ("dm-tiny", 30, 7),
+    ] {
+        screen(w.view(&c), name, width, height);
+    }
+    let mut term = Terminal::new(TestBackend::new(30, 7)).unwrap();
+    term.draw(|f| w.render(&mut c, f, Theme::default()))
+        .unwrap();
+    w.act(&mut c, Open, 2);
+    assert_eq!(w.view(&c).room().draft.text, "DM for Bob 界");
+    w.act(&mut c, Escape, 3);
+    w.act(&mut c, Escape, 3);
+    assert!(w.view(&c).room().draft.text.is_empty());
+    c.app.open = 0;
+    c.app.reduce(Members);
+    w.act(&mut c, Direct, 4);
+    assert!(w.view(&c).room().draft.text.is_empty());
+}
+
+#[test]
+fn stale_attempt_does_not_complete_a_retry() {
+    use Action::*;
+    let mut a = App::demo();
+    a.reduce(Compose(false));
+    a.reduce(Paste("unchanged".into()));
+    let Effect::Send(Job::Write { attempt, rev, .. }) = a.reduce(Open) else {
+        panic!()
+    };
+    a.active().finish(attempt, rev, Err(Failure::Unavailable));
+    a.reduce(Compose(false));
+    let Effect::Send(Job::Write { attempt: next, .. }) = a.reduce(Open) else {
+        panic!()
+    };
+    assert_ne!(attempt, next);
+    a.active()
+        .finish(attempt, rev, Ok(Data::Accepted("old".into())));
+    assert!(a.room().pending);
+    assert_eq!(a.room().draft.text, "unchanged");
+    a.active()
+        .finish(next, rev, Ok(Data::Accepted("new".into())));
+    assert!(!a.room().pending);
+    assert!(a.room().draft.text.is_empty())
 }

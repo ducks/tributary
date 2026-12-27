@@ -10,13 +10,22 @@ River lives in your terminal. Tributary is a keyboard-driven Rust client for Riv
 
 For live rooms on x86-64, `./install --with-riverctl` downloads the separate pinned River CLI from upstream. You also need a running Freenet node. See [installation, shell completions and rollback](docs/install.md). Run `tributary --completions nushell` for Nushell declarations.
 
+## Install with Cargo
+
+With stable Rust on Linux, install the package and start the offline demo.
+
+    cargo install freenet-tributary --locked
+    tributary --demo
+
+The package is named `freenet-tributary`. The installed command is `tributary`. Live rooms still require a separate River CLI and Freenet node.
+
 ## Build from source
 
 From this checkout on Linux with stable Rust and a terminal
 
     make demo
 
-Or launch the local optimized build with `./dist/tributary --demo` after `make release`. To install from your own checkout run `cargo install --locked --path .`. No registry release is required. With a populated Cargo cache, `cargo run --offline --locked -- --demo` works without River, Berth or a node.
+Or launch the local optimized build with `./dist/tributary --demo` after `make release`. To install from your own checkout run `cargo install --locked --path .`. With a populated Cargo cache, `cargo run --offline --locked -- --demo` works without River, Berth or a node.
 
 ## Try a reply
 
@@ -96,3 +105,7 @@ For a separate unprivileged demo with a terminal
 See docs/adr-001.md for the transport decision and docs/verification.md for test details. See [the Milestone 2 report](docs/milestone-2.md) for test coverage, limitations and the upstream DM stdin request.
 
 See the [Linux release checks](docs/distribution.md), [native River feasibility study](docs/native-river.md) and [roadmap](ROADMAP.md).
+
+## License
+
+Tributary is available under either the [MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE), at your option.

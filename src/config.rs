@@ -6,6 +6,7 @@ use std::{env, fs, path::PathBuf};
 
 #[derive(Parser, Default)]
 #[command(
+    name = "tributary",
     version,
     about = "Keyboard River client. Try --demo without a profile."
 )]

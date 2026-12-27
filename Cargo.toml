@@ -1,8 +1,18 @@
 [package]
-name="tributary"
+name="freenet-tributary"
 version="20261227.0.0"
 edition="2024"
-publish=false
+license="MIT OR Apache-2.0"
+description="A keyboard-driven terminal chat client for River on Freenet"
+repository="https://github.com/ducks/tributary"
+homepage="https://tributary.getmoist.dev/"
+keywords=["freenet", "river", "chat", "tui"]
+categories=["command-line-utilities"]
+include=["src/**", "tests/screens/**", "config.toml.example", "theme.toml.example", "README.md", "LICENSE*"]
+
+[[bin]]
+name="tributary"
+path="src/main.rs"
 
 [dependencies]
 ratatui="0.29"

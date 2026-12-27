@@ -1,0 +1,49 @@
+#!/bin/sh
+# Install only into the calling user's home. No network unless explicitly requested.
+set -eu
+umask 077
+cd "$(dirname "$0")"
+case "$#:$*" in
+  0:) ;;
+  1:--with-riverctl) ;;
+  *) echo 'Usage: ./install [--with-riverctl]' >&2; exit 2 ;;
+esac
+sha256sum -c --quiet FILES.sha256
+./tributary --version
+bin=${HOME:?}/.local/bin
+mkdir -p "$bin"
+work=$(mktemp -d "$bin/.tributary.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+place() {
+    if [ -e "$bin/$2" ] || [ -L "$bin/$2" ]; then
+        if [ -f "$bin/$2" ] && [ ! -L "$bin/$2" ] && [ -x "$bin/$2" ] &&
+           [ "$(sha256sum < "$1")" = "$(sha256sum < "$bin/$2")" ]; then return; fi
+        echo "Won't replace $bin/$2. Move it aside first to keep a rollback copy." >&2
+        exit 1
+    fi
+    install -m 755 "$1" "$work/$2.new"
+    ln -T "$work/$2.new" "$bin/$2"
+}
+if [ "$#" = 1 ]; then
+    if [ "$(uname -m)" != x86_64 ]; then
+        echo 'The official riverctl 0.2.37 Linux archive requires x86-64. Run ./install for Tributary alone.' >&2
+        exit 1
+    fi
+    echo 'Fetching the separate LGPL-3.0-only River CLI from freenet/river...'
+    curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 \
+        https://github.com/freenet/river/releases/download/riverctl-v0.2.37/riverctl-0.2.37-x86_64-unknown-linux-gnu.tar.gz \
+        -o "$work/river.tar.gz"
+    (cd "$work"
+     echo 'e85d52d212d175734cecc466b0004b827473cc6e338c95a2afcf659753a6a888  river.tar.gz' | sha256sum -c -
+     tar -xOzf river.tar.gz riverctl > riverctl
+     chmod 700 riverctl
+     test "$(./riverctl --version)" = 'river 0.2.37')
+    place "$work/riverctl" riverctl
+fi
+place tributary tributary
+echo "Start the offline demo with $bin/tributary --demo"
+case ":${PATH-}:" in
+  *:"$bin":*) ;;
+  *) echo "Add $bin to your PATH to run tributary by name." ;;
+esac

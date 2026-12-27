@@ -10,6 +10,9 @@ use std::{env, fs, path::PathBuf};
     about = "Keyboard River client. Try --demo without a profile."
 )]
 pub struct Args {
+    /// Write shell completions and exit without loading a profile
+    #[arg(long,value_parser=["bash","fish","zsh","powershell","elvish","nushell"],exclusive=true)]
+    pub completions: Option<String>,
     #[command(subcommand)]
     pub command: Option<crate::identity::Command>,
     /// Allow private DM bodies in process arguments (separate from room sends)

@@ -4,11 +4,16 @@ River lives in your terminal. Tributary is a keyboard-driven Rust client for Riv
 
 ![Tributary in WezTerm showing the Builders room, a Rust snippet, reactions and a selected message](docs/screenshots/builders.png)
 
-## Start in Nushell
+## Install on Linux
+
+[Download the signed Linux archive](https://github.com/ducks/tributary/releases/latest) for x86-64 or ARM64. [Verify it](docs/install.md) and extract it. Inside the folder, run `./tributary --demo` to try it or `./install` to keep it in ~/.local/bin. No Rust, sudo, account or running node is needed for the demo.
+
+For live rooms on x86-64, `./install --with-riverctl` downloads the separate pinned River CLI from upstream. You also need a running Freenet node. See [installation, shell completions and rollback](docs/install.md). Run `tributary --completions nushell` for Nushell declarations.
+
+## Build from source
 
 From this checkout on Linux with stable Rust and a terminal
 
-    cd ~/dev/tributary
     make demo
 
 Or launch the local optimized build with `./dist/tributary --demo` after `make release`. To install from your own checkout run `cargo install --locked --path .`. No registry release is required. With a populated Cargo cache, `cargo run --offline --locked -- --demo` works without River, Berth or a node.
@@ -73,8 +78,9 @@ Settings live under $XDG_CONFIG_HOME/tributary or ~/.config/tributary. See confi
     make integration
     make recovery
     make release
+    make package
 
-Portable checks use Python 3.11+ with pyte 0.8.2 and Linux PTYs. Integration requires the opt-in private Berth tools in docs/riverctl.md. On this development machine they have been staged under ignored target paths. Run integration before make clean, which removes all local build and test tools under target plus dist. Release creates a local binary and SHA256SUMS only.
+Portable checks use Python 3.11+ with pyte 0.8.2 and Linux PTYs. Integration requires the opt-in private Berth tools in docs/riverctl.md. On this development machine they have been staged under ignored target paths. Run integration before make clean, which removes all local build and test tools under target plus dist. The release target creates a local binary and checksum. The package target needs Docker and Python 3.11+. It rehearses installation on Debian and Ubuntu. The manual signed archive workflow uses native x86-64 and ARM64 runners.
 
 On x86_64 Linux with Nix flakes enabled
 

@@ -1,0 +1,57 @@
+name: Signed Linux archives
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          make package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ runner.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.runtime.json
+          if-no-files-found: error
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          merge-multiple: true
+          path: release
+      - run: |
+          cd release
+          test "$(ls *.tar.gz | wc -l)" = 2
+          sha256sum *.tar.gz *.runtime.json > SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: signature
+        with:
+          subject-path: release/*
+          create-storage-record: false
+      - run: cp "${{ steps.signature.outputs.bundle-path }}" release/tributary.sigstore.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-linux
+          path: release/
+          if-no-files-found: error

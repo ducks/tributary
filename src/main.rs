@@ -348,7 +348,44 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
     Ok(())
 }
 fn start() -> Result<(), String> {
-    let args = Args::parse();
+    let mut args = Args::parse();
+    if let Some(shell) = &args.completions {
+        use clap::CommandFactory;
+        use clap_complete::{Generator, Shell};
+        let generator: &dyn Generator = match shell.as_str() {
+            "nushell" => &clap_complete_nushell::Nushell,
+            "fish" => &Shell::Fish,
+            "zsh" => &Shell::Zsh,
+            "powershell" => &Shell::PowerShell,
+            "elvish" => &Shell::Elvish,
+            _ => &Shell::Bash,
+        };
+        let mut cmd = Args::command().bin_name("tributary");
+        cmd.build();
+        return generator
+            .try_generate(&cmd, &mut io::stdout())
+            .map_err(|_| "Could not write completions".into());
+    }
+    if std::env::args_os().len() == 1 && io::stdin().is_terminal() && io::stdout().is_terminal() {
+        println!(
+            "Tributary   •   River in your terminal\n\n  Enter   Explore the offline demo with Alice and Bob\n  l       Live River using riverctl 0.2.37 and a running Freenet node\n  q       Quit\n\nIn chat, Space finds a room, m opens members and ? shows keys.\nSetup and recovery   https://tributary.getmoist.dev/"
+        );
+        print!("Choose [demo/l/q] ");
+        io::stdout().flush().map_err(|_| "stdout closed")?;
+        let mut answer = String::new();
+        if io::stdin()
+            .read_line(&mut answer)
+            .map_err(|_| "stdin closed")?
+            == 0
+        {
+            return Ok(());
+        }
+        match answer.trim() {
+            "" | "demo" => args.demo = true,
+            "l" | "live" => (),
+            _ => return Ok(()),
+        }
+    }
     if args.command.is_some() && (args.demo || args.doctor || args.room.is_some()) {
         return Err("Use identity separately from --demo, --doctor and startup --room".into());
     }

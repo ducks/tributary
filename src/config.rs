@@ -10,6 +10,11 @@ use std::{env, fs, path::PathBuf};
     about = "Keyboard River client. Try --demo without a profile."
 )]
 pub struct Args {
+    #[command(subcommand)]
+    pub command: Option<crate::identity::Command>,
+    /// Allow private DM bodies in process arguments (separate from room sends)
+    #[arg(long)]
+    pub allow_dm_argv: bool,
     /// Run entirely in memory with synthetic rooms
     #[arg(long, conflicts_with = "doctor")]
     pub demo: bool,
@@ -22,6 +27,9 @@ pub struct Args {
     /// Open this full room owner key
     #[arg(long)]
     pub room: Option<String>,
+    /// Choose a named profile from [profiles] at startup
+    #[arg(long, conflicts_with = "river_config_dir")]
+    pub profile: Option<String>,
     /// Use this absolute River CLI profile directory
     #[arg(long)]
     pub river_config_dir: Option<String>,
@@ -41,6 +49,7 @@ pub struct Args {
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 struct Settings {
+    profiles: std::collections::HashMap<String, String>,
     river_config_dir: Option<String>,
     node_url: Option<String>,
     riverctl: Option<String>,
@@ -156,9 +165,15 @@ pub fn load(a: &Args) -> Result<(Theme, Option<Client>), String> {
         .clone()
         .or(cfg.riverctl)
         .unwrap_or_else(|| "riverctl".into());
+    let named = a
+        .profile
+        .as_ref()
+        .map(|name| cfg.profiles.get(name).cloned().ok_or("Unknown profile"))
+        .transpose()?;
     let dir = a
         .river_config_dir
         .clone()
+        .or(named)
         .or(cfg.river_config_dir)
         .or_else(|| env::var("RIVER_CONFIG_DIR").ok())
         .unwrap_or_else(|| {

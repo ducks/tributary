@@ -1,11 +1,15 @@
 mod config;
 mod demo;
+mod direct;
 mod editor;
+mod identity;
 mod input;
 mod model;
+mod service;
 mod transport;
 mod ui;
 mod wire;
+mod workspace;
 use clap::Parser;
 use config::{Args, Theme};
 use crossterm::{
@@ -48,8 +52,10 @@ impl Controller {
         if let Some(c) = &self.client
             && let Err(f) = self.pool.start(c, key, self.app.generation, job.clone())
         {
-            if let Job::Write { rev, .. } = job {
-                self.app.active().finish(rev, Err(Failure::Unavailable))
+            if let Job::Write { attempt, rev, .. } = job {
+                self.app
+                    .active()
+                    .finish(attempt, rev, Err(Failure::Unavailable))
             } else {
                 self.app.retry_later(now, 0, f)
             }
@@ -124,10 +130,18 @@ impl Controller {
                 self.app.gap = false;
                 self.connect(now)
             }
-            Effect::Send(Job::Write { rev, body, parent }) if self.app.demo => {
+            Effect::Send(Job::Write {
+                attempt,
+                rev,
+                body,
+                parent,
+                ..
+            }) if self.app.demo => {
                 self.app.simulate(&body, true, parent);
                 let id = self.app.serial.to_string();
-                self.app.active().finish(rev, Ok(Data::Accepted(id)));
+                self.app
+                    .active()
+                    .finish(attempt, rev, Ok(Data::Accepted(id)));
                 self.app.active().pick(usize::MAX, true)
             }
             Effect::Send(job) => self.launch(job, now),
@@ -137,7 +151,7 @@ impl Controller {
     }
 }
 fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
-    let app = if args.demo {
+    let mut app = if args.demo {
         App::demo()
     } else {
         App {
@@ -146,6 +160,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         }
     };
     let mut pool = Pool::default();
+    let mut dm_stdin = false;
     if let Some(c) = &client {
         c.check()?;
         println!(
@@ -153,8 +168,29 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
             editor::label(&c.dir),
             editor::label(&c.url)
         );
+        if args.allow_dm_argv {
+            println!("Private DM compatibility mode. Bodies may be visible in process arguments.")
+        }
         if args.allow_argv {
             println!("Writes enabled. Message text is visible in process arguments.")
+        }
+        if matches!(
+            args.command,
+            Some(identity::Command::Identity(
+                identity::Operation::Backup { .. }
+            ))
+        ) {
+            println!("{}", identity::WARNING)
+        }
+        if matches!(
+            args.command,
+            Some(identity::Command::Identity(
+                identity::Operation::Restore { .. }
+            ))
+        ) {
+            println!(
+                "Import contacts the node and adds a room to this profile. Prefer a fresh profile."
+            )
         }
         print!("Open this profile? [y/N] ");
         io::stdout().flush().map_err(|_| "stdout closed")?;
@@ -165,6 +201,25 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         if !line.trim().eq_ignore_ascii_case("y") {
             return Ok(());
         }
+        let service = service::Service {
+            client: c,
+            stop: Default::default(),
+        };
+        if let Some(identity::Command::Identity(op)) = &args.command {
+            if matches!(op, identity::Operation::Restore { .. })
+                && args.river_config_dir.is_none()
+                && args.profile.is_none()
+            {
+                return Err("Specify --river-config-dir explicitly before identity restore".into());
+            }
+            println!("{}", service.identity(op)?.text);
+            return Ok(());
+        }
+        dm_stdin = service.supports("dm", "send");
+        app.protected = [
+            service.supports("message", "send"),
+            service.supports("message", "reply"),
+        ];
         pool.start(c, String::new(), 0, Job::Rooms)
             .map_err(|_| "Cannot start riverctl. Run tributary --doctor")?;
     }
@@ -183,6 +238,11 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         started: 0,
         second: false,
     };
+    let mut desk = workspace::Workspace::new(
+        args.allow_dm_argv,
+        dm_stdin,
+        args.river_config_dir.is_some() || args.profile.is_some(),
+    );
     let mut ready = false;
     let mut dirty = true;
     loop {
@@ -196,10 +256,8 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
                             .map(|r| Room::new(r.owner_key, &r.name))
                             .collect();
                         if ctl.app.rooms.is_empty() {
-                            return Err(
-                                "No rooms. Join with riverctl invite accept in this CLI profile."
-                                    .into(),
-                            );
+                            ctl.app.rooms.push(Room::default());
+                            desk.identity();
                         }
                     }
                     Err(Failure::Timeout) => {
@@ -218,21 +276,24 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
                         .ok_or("Owner key missing from this profile")?;
                     ctl.app.highlight = ctl.app.open
                 }
-                ctl.connect(now);
+                if !ctl.app.room().key.is_empty() {
+                    ctl.connect(now);
+                }
                 dirty = true;
                 ready = true
             }
         }
         if ready {
-            dirty |= ctl.tick(now)
+            if !ctl.app.room().key.is_empty() {
+                dirty |= ctl.tick(now)
+            }
+            dirty |= desk.tick(&mut ctl, now);
         }
         if dirty {
             dirty = false;
             term.draw(|f| {
                 if ready {
-                    ctl.app.narrow = f.area().width < 72;
-                    ctl.app.page = f.area().height.saturating_sub(5).max(1) as usize;
-                    ui::render(f, &ctl.app, theme)
+                    desk.render(&mut ctl, f, theme);
                 } else {
                     f.render_widget(
                         ratatui::widgets::Paragraph::new("Loading River rooms   q quit"),
@@ -244,10 +305,18 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         }
         if event::poll(Duration::from_millis(80)).map_err(|_| "Terminal closed")? {
             dirty = true;
-            let a = match event::read().map_err(|_| "Terminal closed")? {
-                Event::Key(k) if k.kind == KeyEventKind::Press => input::action(k, ctl.app.mode),
+            let event = event::read().map_err(|_| "Terminal closed")?;
+            if desk.panel() {
+                if desk.panel_event(&mut ctl, event, now) {
+                    break;
+                }
+                continue;
+            }
+            let view = desk.view(&ctl);
+            let a = match event {
+                Event::Key(k) if k.kind == KeyEventKind::Press => input::action(k, view.mode),
                 Event::Paste(s)
-                    if matches!(ctl.app.mode, Mode::Compose | Mode::Search | Mode::Switch) =>
+                    if matches!(view.mode, Mode::Compose | Mode::Search | Mode::Switch) =>
                 {
                     Action::Paste(s)
                 }
@@ -255,11 +324,11 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
             };
             let a = if let Action::Page(d) = a
                 && ready
-                && ctl.app.mode == Mode::Normal
-                && !ctl.app.room_focus
+                && view.mode == Mode::Normal
+                && !view.room_focus
             {
                 ui::page(
-                    &ctl.app,
+                    view,
                     term.size().map_err(|_| "Terminal closed")?.width,
                     d,
                     theme,
@@ -271,7 +340,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
                 if matches!(a, Action::Quit | Action::Exit) {
                     break;
                 }
-            } else if ctl.act(a, now) {
+            } else if desk.act(&mut ctl, a, now) {
                 break;
             }
         }
@@ -280,6 +349,9 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
 }
 fn start() -> Result<(), String> {
     let args = Args::parse();
+    if args.command.is_some() && (args.demo || args.doctor || args.room.is_some()) {
+        return Err("Use identity separately from --demo, --doctor and startup --room".into());
+    }
     let (theme, client) = config::load(&args)?;
     if args.doctor {
         let c = client.unwrap();
@@ -297,7 +369,7 @@ fn start() -> Result<(), String> {
         }
         return Ok(());
     }
-    if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
+    if args.command.is_none() && (!io::stdin().is_terminal() || !io::stdout().is_terminal()) {
         return Err("Use an interactive terminal. Try tributary --demo or --help.".into());
     }
     run(args, theme, client)

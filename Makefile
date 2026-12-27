@@ -1,6 +1,6 @@
-.PHONY: help build run demo fmt lint test probe-lab integration ci release clean pty
+.PHONY: help build run demo fmt lint test probe-lab recovery integration ci release clean pty
 help:
-	@echo "build run demo fmt lint test pty probe-lab integration (private Berth) ci release clean"
+	@echo "build run demo fmt lint test pty probe-lab recovery integration (private Berth) ci release clean"
 build:
 	cargo build --locked
 run:
@@ -13,14 +13,17 @@ lint:
 	cargo clippy --locked --all-targets -- -D warnings
 test:
 	cargo test --locked
-pty integration probe-lab: export PYTHONPATH := $(CURDIR)/target/py:$(PYTHONPATH)
-integration probe-lab: export PATH := $(CURDIR)/target/lab/bin:$(PATH)
+pty integration recovery probe-lab: export PYTHONPATH := $(CURDIR)/target/py:$(PYTHONPATH)
+integration recovery probe-lab: export PATH := $(CURDIR)/target/lab/bin:$(PATH)
 pty: build
 	python3 tests/terminal.py
 	python3 tests/fake.py
+	python3 tests/privacy.py
 	python3 tests/crash.py
 probe-lab: build
 	python3 tests/lab.py --probe-only
+recovery: build
+	python3 tests/lab.py --recovery
 integration: build
 	python3 tests/lab.py
 ci: lint test pty

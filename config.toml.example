@@ -4,3 +4,8 @@ ascii = false
 riverctl = "riverctl"
 # river_config_dir = "/absolute/path/to/your/cli-profile"
 node_url = "ws://127.0.0.1:7509/v1/contract/command?encodingProtocol=native"
+
+# Select explicitly with --profile work. Restart to change profiles.
+# [profiles]
+# work = "/absolute/private/river-work"
+# recovery = "/absolute/private/river-recovery"

@@ -17,6 +17,7 @@ pub struct Listing {
 }
 #[derive(Default, Clone, Debug)]
 pub struct Msg {
+    pub invite: Option<String>,
     pub id: String,
     pub at: i64,
     pub author: String,
@@ -75,6 +76,7 @@ pub fn decode(v: &Value, room: Option<&str>) -> Option<Change> {
         })
         .collect();
     Some(Change::Post(Msg {
+        invite: None,
         id: mid,
         at: chrono::DateTime::parse_from_rfc3339(v["timestamp"].as_str()?)
             .ok()?

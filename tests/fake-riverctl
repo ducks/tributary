@@ -26,7 +26,55 @@ assert args[:7] == [
 ]
 a = args[7:]
 key = "1" * 32
-if a == ["--version"]:
+if a[-1:] == ["--help"]:
+    if os.getenv("STDIN_TEST") and a[:2] in (
+        ["message", "send"],
+        ["message", "reply"],
+        ["dm", "send"],
+    ):
+        print("    --stdin   read UTF-8")
+elif a[:2] in (["identity", "export"], ["identity", "import"]):
+    # Synthetic CBOR envelope, intentionally unusable as a real identity.
+    raw = (
+        b"\xa4jroom_ownerX "
+        + bytes(32)
+        + b"ksigning_keyX "
+        + bytes(32)
+        + b"qauthorized_member\xa1fmember\xa1imember_vkX "
+        + bytes(32)
+        + b"linvite_chain\x80"
+    )
+    n = int.from_bytes(raw, "big")
+    encoded = ""
+    while n:
+        n, r = divmod(n, 58)
+        encoded = (
+            "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[r] + encoded
+        )
+    token = (
+        "-----BEGIN RIVER IDENTITY-----\n" + encoded + "\n-----END RIVER IDENTITY-----"
+    )
+    if any(encoded in x for x in args):
+        (root / "leak").touch()
+    sys.stderr.write(token * 2000)
+    if a[1] == "import":
+        assert a == ["identity", "import"]
+        assert sys.stdin.read() == token
+        (root / "imported").touch()
+    if os.getenv("HANG"):
+        (root / "hanging").touch()
+        time.sleep(120)
+    if os.getenv("CORRUPT"):
+        print(token[:-6])
+        sys.exit(1 if a[1] == "import" else 0)
+    print(
+        json.dumps(
+            {"room": key, "token": token}
+            if a[1] == "export"
+            else {"room": key, "status": "imported"}
+        )
+    )
+elif a == ["--version"]:
     print("river 0.2.37")
 elif probe:
     if os.getenv("PROBE_ERROR"):
@@ -34,10 +82,28 @@ elif probe:
     else:
         print('{"status":"success"}')
 elif a == ["room", "list"]:
-    print(json.dumps([dict(owner_key=key, name="Lab\x1b[2J")]))
+    print(json.dumps([{"owner_key": key, "name": "Lab\x1b[2J"}]))
 elif a[:2] == ["identity", "whoami"]:
-    print(json.dumps(dict(room=key, verifying_key=key, nickname="Tester")))
+    print(json.dumps({"room": key, "verifying_key": key, "nickname": "Tester"}))
 elif a[:2] == ["member", "list"]:
+    if os.getenv("STDIN_TEST") or os.getenv("DM_READ"):
+        print(
+            json.dumps(
+                [
+                    {
+                        "member_id": "ABCDEFGH",
+                        "nickname": "Tester",
+                        "verifying_key": key,
+                    },
+                    {
+                        "member_id": "BCDEFGHJ",
+                        "nickname": "Bob",
+                        "verifying_key": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+                    },
+                ]
+            )
+        )
+        sys.exit(0)
     print('[{"nickname":"","verifying_key":null}]')
 elif a[:2] == ["message", "list"]:
     time.sleep(0.4)
@@ -54,21 +120,48 @@ elif a[:2] == ["message", "stream"]:
     print("SECRET invalid", flush=True)
     print('{"type":"future"}')
     data = json.dumps(
-        dict(
-            type="message",
-            room=key,
-            message_id="-1",
-            content="split\x1b]52;c;SECRET\x07 frame",
-            nickname="",
-            timestamp="2026-12-25T02:00:00Z",
-            extra=True,
-        )
+        {
+            "type": "message",
+            "room": key,
+            "message_id": "-1",
+            "content": "split\x1b]52;c;SECRET\x07 frame",
+            "nickname": "",
+            "timestamp": "2026-12-25T02:00:00Z",
+            "extra": True,
+        }
     )
     for s in (data[:20], data[20:] + "\n"):
         sys.stdout.write(s)
         sys.stdout.flush()
         time.sleep(0.1)
     time.sleep(120)
+elif a[:2] == ["dm", "send"] and os.getenv("DM_READ"):
+    (root / "dmsend").touch()
+    sys.exit(1)
+elif a[:2] == ["dm", "list"]:
+    print("[]")
+elif os.getenv("STDIN_TEST") and a[1] in ("send", "reply"):
+    if "--stdin" not in a or any("MARKER" in x for x in a):
+        (root / "leak").touch()
+        sys.exit(1)
+    body = sys.stdin.read()
+    assert body == "--MARKER 界\n  second"
+    (root / (a[0] + a[1])).touch(exist_ok=False)
+    sys.stderr.write("SECRET" * 50000)
+    if a[0] == "dm" and os.getenv("LOST_AFTER_SEND"):
+        print("SECRET" + body)
+        sys.exit(1)
+    if a[0] == "dm":
+        print(
+            json.dumps(
+                {"status": "success", "recipient": "BCDEFGHJ", "purge_token": "f" * 32}
+            )
+        )
+    elif a[1] == "reply":
+        print("SECRET" + body)
+        sys.exit(1)
+    else:
+        print(json.dumps({"status": "success", "message_id": "33"}))
 elif a[:2] == ["message", "reply"]:
     assert a[2:] == [key, "--", "-1", "--test"]
     (root / "sent").touch(exist_ok=False)

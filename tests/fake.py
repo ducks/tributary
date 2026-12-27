@@ -22,11 +22,13 @@ with tempfile.TemporaryDirectory() as d:
         command = [binary, *args, "--doctor", "--probe"]
         result = sp.run(command, capture_output=True, env=env, check=True)
         assert b"WebSocket connected" in result.stdout
-        result = sp.run(command, capture_output=True, env=dict(env, PROBE_ERROR="1"))
+        result = sp.run(
+            command, check=False, capture_output=True, env=dict(env, PROBE_ERROR="1")
+        )
         assert result.returncode and b"SECRET" not in result.stdout + result.stderr
         assert not list(Path(scratch).iterdir()) and not list(Path(d).iterdir())
     for mode in ([], ["--demo"]):
-        result = sp.run([binary, *mode, "--probe"], capture_output=True)
+        result = sp.run([binary, *mode, "--probe"], check=False, capture_output=True)
         assert result.returncode == 2
     Path(d, "count").write_text("2")
     with Session(*args) as t:

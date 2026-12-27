@@ -1,0 +1,24 @@
+ DIRECT Bob#8qbHb via Placeville DEMO  simulated  as Alice
+  -- Fri 25 Dec UTC
+> 23:22 Bob         Invitation to Builders   [a] review
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ DM 8qbHb > DM for Bob 界
+ INSERT  Alice#4vJ9J  follow  Enter send  ^N newline  Esc keep

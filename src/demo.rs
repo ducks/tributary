@@ -22,6 +22,11 @@ impl App {
                 .enumerate()
                 .map(|(i, n)| (n.to_string(), person(i as u8 + 1)))
                 .collect();
+            if i == 1 {
+                r.nick = "Alice".into();
+                r.roster[0].0 = "Alice".into();
+                r.roster[1].0 = "Bob".into();
+            }
             app.rooms.push(r);
             app.open = i;
             for j in 0..48 {
@@ -72,7 +77,12 @@ impl App {
         self.serial += 1;
         let s = self.serial;
         let r = self.active();
-        let (name, author) = r.roster[if mine { 0 } else { 1 + s as usize % 4 }].clone();
+        let (name, author) = r.roster[if mine {
+            0
+        } else {
+            1 + s as usize % (r.roster.len() - 1)
+        }]
+        .clone();
         r.apply(
             Change::Post(Msg {
                 id: s.to_string(),

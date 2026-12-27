@@ -83,7 +83,8 @@ class Session:
                 return
             if self.p.poll() is not None:
                 break
-        raise AssertionError("missing " + needle + "\n" + self.text())
+        # Failure logs must not include terminal contents, bodies or key material.
+        raise AssertionError("Expected terminal state did not appear")
 
     def quit(self):
         self.send("q")

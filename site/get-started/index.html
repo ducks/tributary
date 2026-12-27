@@ -1,0 +1,38 @@
+<!doctype html><html lang=en id="top"><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Get started · Tributary</title>
+<link rel="canonical" href="https://tributary.getmoist.dev/get-started/">
+<meta name="theme-color" content="#fff4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05152a" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Get started · Tributary">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tributary.getmoist.dev/get-started/">
+<meta property="og:description" content="Try Tributary on Linux without a River account or Freenet node.">
+<script src="/assets/theme.js"></script>
+<link rel=stylesheet href="/assets/site.css"><link rel=icon href="/assets/favicon.svg"><meta name=description content="Try Tributary on Linux without a River account or Freenet node.">
+</head><body>
+<header><a class=brand href="/"><svg viewBox="0 0 70 42" fill=none stroke="var(--a)" stroke-width="7"><path d="M0 5H70M0 17H15Q29 17 29 34V42M70 17H55Q41 17 41 34V42M0 29H10Q17 29 17 42M70 29H60Q53 29 53 42"/></svg>TRIBUTARY</a><nav><a href="/shortcuts/">Shortcuts</a><a href="/docs/">Docs</a><button id=theme aria-label="Switch to Night theme"></button><a class=box href="https://github.com/ducks/tributary">GitHub <svg width="13" height="13" viewBox="0 0 14 14"><path d="M1 13L13 1M2 1H13V12" fill="none" stroke="currentColor" stroke-width="2"/></svg></a></nav></header>
+<nav class="page-links" aria-label="Guides">
+<a href="/shortcuts/">Shortcuts</a>
+<a href="/docs/">Docs</a>
+<a aria-current="page" href="/get-started/">Get started</a>
+</nav>
+<main class="guide">
+<small>TRIBUTARY / GUIDE</small>
+<h1>Get started<span>.</span></h1>
+<p>Try Tributary on Linux without a River account or Freenet node.</p>
+<h2><span>01</span> Download</h2>
+<p>Choose the <a href="https://github.com/ducks/tributary/releases/latest">signed Linux archive ↗</a> for your machine. Run <code>uname -m</code> to check whether you need x86_64 or aarch64.</p>
+<p><a href="https://github.com/ducks/tributary/blob/main/docs/install.md">Verify the archive ↗</a>, extract it and run <code>./tributary --demo</code> inside the folder. Run <code>./install</code> to keep it in <code>~/.local/bin</code>.</p>
+<h2><span>02</span> Build from source</h2>
+<p>With stable Rust, install <a href="https://crates.io/crates/freenet-tributary">freenet-tributary ↗</a> from crates.io using <code>cargo install freenet-tributary --locked</code>. Then run <code>tributary --demo</code>.</p>
+<p>To build from a Git checkout instead, install Git, Rust and Make. Downloading the source and dependencies needs a connection. The demo runs offline.</p>
+<section class=install aria-label="Build from source"><code>git clone https://github.com/ducks/tributary.git
+cd tributary
+make demo</code><button id=copy>Copy commands ⧉</button><output id=status></output></section>
+<h2><span>03</span> Try a reply</h2>
+<p>Press Space, type <code>place</code> and press Enter. Press + to simulate an incoming message, then r to reply. Enter sends the reply in memory.</p>
+<a href="/shortcuts/">Browse shortcuts →</a>
+<a href="/privacy/">Set up live chat →</a>
+</main>
+<footer><a href="https://getmoist.dev/">A Moist project <svg width="13" height="13" viewBox="0 0 14 14"><path d="M1 13L13 1M2 1H13V12" fill="none" stroke="currentColor" stroke-width="2"/></svg></a><a href="https://berth.getmoist.dev/">Building on Freenet? Meet Berth <svg width="13" height="13" viewBox="0 0 14 14"><path d="M1 13L13 1M2 1H13V12" fill="none" stroke="currentColor" stroke-width="2"/></svg></a></footer>
+<script src="/assets/copy.js"></script>
+</body></html>

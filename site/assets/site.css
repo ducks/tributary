@@ -1,0 +1,124 @@
+
+*{box-sizing:border-box}
+body{--p:#fff4df;--i:#07182a;--a:#fa500b;--b:#29618a;--l:#88afbf;--n:#091c32;background:var(--p);color:var(--i);margin:auto;width:94%;max-width:1320px;font:17px Arial,sans-serif}
+.night body{--forest:#163958;--p:#05152a;--i:#fff4df;--b:#548bb1;--l:#204368;--n:#010e1d;--a:#ff6722}
+header,nav,a,button,.bar,.brand,.intro,footer{display:flex;align-items:center;gap:1.6em}
+header,footer,.bar{justify-content:space-between}
+header{height:78px;border-bottom:3px solid}
+a,button{gap:.45em;cursor:pointer;text-decoration:none;font:bold 16px Arial;color:inherit;background:none;border:none;padding:0}
+a:hover,button:hover{color:var(--a)}
+.brand{font:1000 clamp(23px,3vw,44px) Arial;letter-spacing:-.045em;-webkit-text-stroke:.04em;gap:.26em}
+.brand svg{width:1.55em}
+.box{border:2px solid;padding:8px 14px}
+.hero{position:relative;min-height:min(41vw,570px);padding-top:min(6vw,80px)}
+#land{position:absolute;width:64%;right:0;bottom:0;z-index:-1}
+small,.bar,code{font:bold 15px monospace;letter-spacing:.09em}
+small:before{content:'';display:inline-block;background:var(--a);width:.85em;height:.85em;margin-right:.7em}
+h1,h2,h3{letter-spacing:-.045em;line-height:.98;margin:.28em 0;font-weight:1000;-webkit-text-stroke:.018em}
+h1{font-size:min(6.65vw,93px)}
+span{color:var(--a)}
+p{line-height:1.5;margin:1em 0 1.6em}
+.hero p{font-size:clamp(16px,1.6vw,23px);letter-spacing:-.02em}
+.cta{background:var(--a);color:white;padding:.8em 1.1em;font-size:19px}
+.cta:hover{background:var(--i);color:var(--p)}
+section{background:var(--n);color:#fff4df;border-radius:6px;border:1px solid #45607a;padding:0 23px 16px}
+.bar{height:44px;border-bottom:1px solid #9eb4c4}
+.bar button{font:14px monospace}
+.term{display:grid;grid-template-columns:24% auto;gap:22px;font:clamp(14px,1.5vw,21px)/1.65 monospace;margin-top:16px}
+.rooms{border-right:1px solid #9eb4c4}
+.rooms button{font:inherit;color:inherit}
+.rooms .active{color:#ff7434;font-weight:bold}
+.rooms .active:before{content:'› '}
+.chat b{color:#8ed4eb}
+.chat div:nth-child(2) b{color:#ff8850}
+.chat i{color:#abc2cf;font-style:normal}
+.chat{overflow-wrap:anywhere}
+h2{font-size:clamp(32px,4.4vw,59px);display:flex;gap:.35em;align-items:center;margin:.7em 0}
+h2:after{content:'';height:2px;background:currentColor;flex:1}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4%}
+h3{font-size:28px}
+kbd{display:inline-block;border:2px solid;padding:.3em .6em;font:bold 18px monospace;margin-bottom:.7em}
+.install{display:flex;justify-content:space-between;gap:18px;align-items:center;flex-wrap:wrap;padding-top:18px}
+code{white-space:pre-wrap;line-height:1.75;letter-spacing:0;overflow-wrap:anywhere}
+section button{color:#ff8954}
+footer{border-top:2px solid;margin-top:50px;padding:22px 0}
+footer a{font-size:14px}
+
+@media(max-width:950px){nav{gap:14px}
+.hero{padding-top:4vw;min-height:43vw}
+.intro{gap:16px}
+.cta,.intro a{font-size:15px}
+.hero p{margin:12px 0 20px}
+}
+
+@media(max-width:1050px){.hero{min-height:47vw}
+#land{width:58%}
+}
+@media(max-width:760px){header{height:62px}
+nav>a:not(.box){display:none}
+.box{font-size:13px;padding:6px}
+body{width:91%}
+.hero{padding-top:38px}
+h1{font-size:12.6vw}
+#land{position:relative;width:100%;display:block;margin-top:8px}
+.grid{display:block}
+small,.bar{font-size:12px}
+section{padding:0 12px 12px}
+.term{display:block}
+.rooms{display:flex;gap:13px;border:0;margin-bottom:12px}
+.bar button{font-size:12px}
+.chat i{display:none}
+footer a{font-size:12px}
+h3{font-size:25px}
+.intro{gap:12px}
+code{font-size:12px}
+}
+
+
+:focus-visible{outline:3px solid var(--b);outline-offset:4px}
+@media(max-width:370px){header,nav,.intro,.bar,footer{gap:6px}.brand{font-size:19px}.intro a{font-size:13px}.rooms{gap:7px}.term{font-size:12px}.bar{font-size:11px}.box{padding:5px}h2{font-size:26px}}
+
+/* The initial HTML contains the full Builders transcript. */
+html:not(.js) :is(#theme,#replay,#copy,.rooms button:not(.active)){display:none}
+html:not(.js) .rooms button{pointer-events:none;opacity:1}
+#theme{font-size:25px;position:relative}
+#theme:before{content:'☾'}
+.night #theme:before{content:'☀'}
+#theme:after{content:'';position:absolute;inset:-4px -6px}
+.chat .pending{visibility:hidden}
+#status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#copy{min-width:9em;justify-content:end}
+code{min-width:0}
+#start+p a{display:inline;font-size:inherit;text-decoration:underline}
+.intro a,.box,.rooms button{white-space:nowrap}
+button,footer a{min-height:24px}
+section :focus-visible{outline-color:#8ed4eb}
+section button:hover{color:#fff4df;text-decoration:underline}
+body a:not(.cta):hover, #theme:hover{color:#c93d00}
+.night body a:not(.cta):hover,.night #theme:hover{color:var(--a)}
+.night .cta:not(:hover){background:#ff6020}
+@media(max-width:950px){
+  .cta:not(:hover),.night .cta:not(:hover){color:#07182a;background:var(--a)}
+}
+@media(max-width:760px){
+  .rooms{flex-wrap:wrap}
+  footer{flex-wrap:wrap;row-gap:12px}
+  .intro{flex-wrap:wrap}
+  #copy{justify-content:start}
+}
+
+.page-links{display:none}
+[aria-current=page]{text-decoration:underline;text-underline-offset:5px}
+.guide{max-width:900px;margin:clamp(36px,6vw,80px) auto;overflow-wrap:anywhere}
+.guide h1{font-size:clamp(40px,6vw,80px)}
+.guide h2{font-size:clamp(24px,3.2vw,40px);margin-top:1.2em}
+.guide p{max-width:70ch}
+.guide p a{display:inline;text-decoration:underline;font-size:inherit}
+.guide>a{width:fit-content;min-height:36px}
+.guide dl{display:grid;grid-template-columns:minmax(90px,22%) 1fr;line-height:1.5}
+.guide dt,.guide dd{margin:0;padding:12px 0;border-top:1px solid var(--l)}
+.guide dt{font:bold 16px/1.5 monospace;padding-right:12px}
+@media(max-width:760px){
+  .page-links{display:flex;gap:20px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid}
+  .page-links>a:not(.box){display:flex;font-size:14px;min-height:28px}
+}

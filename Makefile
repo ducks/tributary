@@ -1,6 +1,6 @@
 .PHONY: help build run demo fmt lint test probe-lab package recovery integration ci release clean pty
 help:
-	@echo "build run demo fmt lint test pty probe-lab package recovery integration (private Berth) ci release clean"
+	@echo "build run demo fmt lint test pty probe-lab package recovery integration (private Berth) ci release clean site-build site-preview site-test"
 build:
 	cargo build --locked
 run:
@@ -41,3 +41,14 @@ clean:
 package:
 	mkdir -p target
 	python3 scripts/package.py
+
+.PHONY: site-build site-preview site-test
+site-build:
+	mkdir -p dist/site/assets
+	cp site/index.html site/CNAME dist/site/
+	cp -R site/shortcuts site/get-started site/docs site/privacy dist/site/
+	cp site/assets/favicon.svg site/assets/site.css site/assets/site.js site/assets/copy.js site/assets/theme.js dist/site/assets/
+site-preview: site-build
+	python3 -m http.server 8174 --bind 127.0.0.1 --directory dist/site
+site-test: site-build
+	python3 tests/site.py

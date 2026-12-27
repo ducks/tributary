@@ -1,0 +1,34 @@
+<!doctype html><html lang=en id="top"><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Setup and privacy · Tributary</title>
+<link rel="canonical" href="https://tributary.getmoist.dev/privacy/">
+<meta name="theme-color" content="#fff4df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05152a" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Setup and privacy · Tributary">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tributary.getmoist.dev/privacy/">
+<meta property="og:description" content="Live chat requires a running Freenet node, a compatible riverctl executable and a River CLI profile.">
+<script src="/assets/theme.js"></script>
+<link rel=stylesheet href="/assets/site.css"><link rel=icon href="/assets/favicon.svg"><meta name=description content="Live chat requires a running Freenet node, a compatible riverctl executable and a River CLI profile.">
+</head><body>
+<header><a class=brand href="/"><svg viewBox="0 0 70 42" fill=none stroke="var(--a)" stroke-width="7"><path d="M0 5H70M0 17H15Q29 17 29 34V42M70 17H55Q41 17 41 34V42M0 29H10Q17 29 17 42M70 29H60Q53 29 53 42"/></svg>TRIBUTARY</a><nav><a href="/shortcuts/">Shortcuts</a><a href="/docs/">Docs</a><button id=theme aria-label="Switch to Night theme"></button><a class=box href="https://github.com/ducks/tributary">GitHub <svg width="13" height="13" viewBox="0 0 14 14"><path d="M1 13L13 1M2 1H13V12" fill="none" stroke="currentColor" stroke-width="2"/></svg></a></nav></header>
+<nav class="page-links" aria-label="Guides">
+<a href="/shortcuts/">Shortcuts</a>
+<a href="/docs/">Docs</a>
+<a href="/get-started/">Get started</a>
+</nav>
+<main class="guide">
+<small>TRIBUTARY / GUIDE</small>
+<h1>Setup and privacy<span>.</span></h1>
+<p>Live chat requires a running Freenet node, a compatible riverctl executable and a River CLI profile.</p>
+<h2><span>01</span> Check your profile</h2>
+<p>On x86-64, <code>./install --with-riverctl</code> in the extracted release folder fetches the tested River CLI. Browser membership does not transfer to the CLI.</p>
+<p>Run <code>tributary --doctor</code> offline to check your settings and executable. Use <code>tributary --doctor --probe</code> to contact the node with a temporary profile. This checks connectivity only.</p>
+<h2><span>02</span> Connect</h2>
+<p>Launch <code>tributary</code> and choose live chat. Check the profile directory and node endpoint before confirming. Reading a room can trigger a migration or identity repair.</p>
+<h2><span>03</span> Protect messages</h2>
+<p>The tested CLI builds lack protected direct message input. Tributary disables unsupported sends by default. Other processes may see message bodies passed as command arguments. Keep sensitive content out of compatibility mode.</p>
+<p>Drafts last for this session. River keeps its own profile and keys. Store backups in an encrypted vault.</p>
+<a href="https://github.com/ducks/tributary/blob/main/docs/riverctl.md">River CLI compatibility ↗</a>
+<a href="https://github.com/ducks/tributary/blob/main/docs/recovery.md">Identity recovery ↗</a>
+</main>
+<footer><a href="https://getmoist.dev/">A Moist project <svg width="13" height="13" viewBox="0 0 14 14"><path d="M1 13L13 1M2 1H13V12" fill="none" stroke="currentColor" stroke-width="2"/></svg></a><a href="https://berth.getmoist.dev/">Building on Freenet? Meet Berth <svg width="13" height="13" viewBox="0 0 14 14"><path d="M1 13L13 1M2 1H13V12" fill="none" stroke="currentColor" stroke-width="2"/></svg></a></footer>
+</body></html>

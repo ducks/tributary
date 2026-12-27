@@ -23,7 +23,22 @@
         meta.mainProgram = "tributary";
       };
     in {
-      packages.${system}.default = pkg;
+      packages.${system} = {
+        default = pkg;
+        # Opt-in, since KVM isn't available to every flake checker.
+        guest-test = pkgs.testers.runNixOSTest {
+          name = "tributary-install";
+          nodes.machine = { ... }: {
+            environment.systemPackages = [ pkg ];
+            users.users.tester.isNormalUser = true;
+          };
+          testScript = ''
+            machine.start()
+            machine.wait_for_unit("multi-user.target")
+            machine.succeed("su - tester -c 'tributary --version && ${pkgs.python3}/bin/python3 ${./tests/guest.py}'")
+          '';
+        };
+      };
       checks.${system}.default = pkg;
       apps.${system}.default = { type = "app"; program = "${pkg}/bin/tributary"; };
       devShells.${system}.default = pkgs.mkShell {

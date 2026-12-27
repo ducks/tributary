@@ -6,7 +6,7 @@ River lives in your terminal. Tributary is a keyboard-driven Rust client for Riv
 
 ## Install on Linux
 
-[Download the signed Linux archive](https://github.com/ducks/tributary/releases/latest) for x86-64 or ARM64. [Verify it](docs/install.md) and extract it. Inside the folder, run `./tributary --demo` to try it or `./install` to keep it in ~/.local/bin. No Rust, sudo, account or running node is needed for the demo.
+[Visit the download site](https://tributary.getmoist.dev/) or [download the signed Linux archive](https://github.com/ducks/tributary/releases/latest) for x86-64 or ARM64. [Verify it](docs/install.md) and extract it. Inside the folder, run `./tributary --demo` to try it or `./install` to keep it in ~/.local/bin. No Rust, sudo, account or running node is needed for the demo.
 
 For live rooms on x86-64, `./install --with-riverctl` downloads the separate pinned River CLI from upstream. You also need a running Freenet node. See [installation, shell completions and rollback](docs/install.md). Run `tributary --completions nushell` for Nushell declarations.
 
@@ -94,3 +94,5 @@ For a separate unprivileged demo with a terminal
     docker run --rm -it tributary:local
 
 See docs/adr-001.md for the transport decision and docs/verification.md for test details. See [the Milestone 2 report](docs/milestone-2.md) for test coverage, limitations and the upstream DM stdin request.
+
+See the [Linux release checks](docs/distribution.md), [native River feasibility study](docs/native-river.md) and [roadmap](ROADMAP.md).

@@ -113,7 +113,10 @@ def inventory(image, folder):
     loader = {"x86_64": "ld-linux-x86-64.so.2", "aarch64": "ld-linux-aarch64.so.1"}[
         ARCH
     ]
-    if names != {"tributary", "libgcc_s.so.1", "libc.so.6", loader}:
+    expected = {"tributary", "libgcc_s.so.1", "libc.so.6", loader}
+    if ARCH == "aarch64":
+        expected.add("libm.so.6")
+    if names != expected:
         raise RuntimeError(f"Review runtime change: {names}")
     return {
         "base": image,

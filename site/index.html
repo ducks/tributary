@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tributary — River chat for your Linux terminal</title>
+<meta name="description" content="A keyboard-driven terminal client for River on Freenet. Download a signed Linux build and explore offline.">
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="./"><img src="mark.svg" alt="" width="33" height="33">Tributary</a>
+<nav><a href="#install">Install</a><a href="https://github.com/ducks/tributary/blob/main/docs/recovery.md">Recovery</a><a href="https://github.com/ducks/tributary">GitHub ↗</a></nav></header>
+<main>
+<section class="intro">
+<div class="current" aria-hidden="true">
+<svg viewBox="0 0 650 430" fill="none" stroke="currentColor">
+<defs><path id="flow" d="M-30 410 C130 405 90 200 285 193 S455 213 475 96 Q490 3 680 -8"/></defs>
+<g id="braid"></g>
+<path d="M-30 410 C130 405 90 200 285 193 S455 213 475 96 Q490 3 680 -8" stroke="#8cffcd" stroke-width="3"/>
+<circle cx="285" cy="193" r="7" fill="#8cffcd"/><circle cx="285" cy="193" r="17" stroke="#8cffcd"/>
+</svg></div>
+<div class="eyebrow"><i></i> LINUX &nbsp; / &nbsp; v20261227.0.0</div>
+<h1>River lives in<br>your terminal<span>.</span></h1>
+<p>Read rooms, reply to friends and back up your River identity on Freenet. Keep your hands on the keyboard.</p>
+<a class="button" href="#install">Download for Linux <span>↓</span></a>
+<a class="secondary" href="https://github.com/ducks/tributary/releases/latest">Release notes ↗</a>
+</section>
+<figure>
+<figcaption><span><b>⑂</b> &nbsp; tributary --demo</span><span>OFFLINE &nbsp; / &nbsp; BUILDERS</span></figcaption>
+<a href="builders.png"><img src="builders.png" alt="Tributary showing the Builders conversation, a Rust snippet and a selected message. Open the full-sized capture." width="1470" height="536"></a>
+</figure>
+<section id="install">
+<div><div class="eyebrow">01 &nbsp; / &nbsp; INSTALL</div>
+<h2>Try a room offline.</h2>
+<p>Pick your Linux build. Intel and AMD laptops usually use x86-64. Run <code>uname -m</code> to check.</p>
+<p>No account, compiler or admin rights needed for the demo.</p>
+</div>
+<div class="steps">
+<div class="choices"><button aria-pressed="true" data-arch="x86_64">x86-64</button><button aria-pressed="false" data-arch="aarch64">ARM64</button></div>
+<a class="file" id="file" download href="https://github.com/ducks/tributary/releases/download/v20261227.0.0/tributary-20261227.0.0-linux-x86_64.tar.gz">↓ tributary-20261227.0.0-linux-x86_64.tar.gz</a>
+<p><a href="https://github.com/ducks/tributary/blob/main/docs/install.md">Verify the signature</a>, then run these commands in your download folder.</p>
+<pre id="commands">tar -xzf tributary-20261227.0.0-linux-x86_64.tar.gz
+cd tributary-20261227.0.0-linux-x86_64
+./tributary --demo</pre>
+<button id="copy">Copy commands</button>
+<p>Like it? Run <code>./install</code> to keep it in <code>~/.local/bin</code>.</p>
+</div>
+</section>
+<section class="learn">
+<div><div class="eyebrow">02 &nbsp; / &nbsp; FIRST KEYS</div>
+<h2>Say hello.</h2>
+<p>Press <kbd>Space</kbd>, type <strong>place</strong> and hit <kbd>Enter</kbd> to open Placeville. Everything in the demo stays in memory.</p></div>
+<dl><div><dt><kbd>m</kbd> then <kbd>d</kbd></dt><dd>Open a DM with Bob</dd></div>
+<div><dt><kbd>i</kbd> then <kbd>Enter</kbd></dt><dd>Write and send a message</dd></div>
+<div><dt><kbd>Esc</kbd></dt><dd>Keep a draft or go back</dd></div>
+<div><dt><kbd>I</kbd></dt><dd>Inspect your room identity</dd></div>
+<div><dt><kbd>?</kbd> &nbsp; <kbd>q</kbd></dt><dd>Show shortcuts or quit</dd></div></dl>
+</section>
+<section class="live"><div><div class="eyebrow">03 &nbsp; / &nbsp; LIVE ACCESS</div><h2>Connect to River.</h2></div>
+<div><p>For live rooms you need a Freenet node and a River CLI profile. On x86-64, <code>./install --with-riverctl</code> fetches the verified upstream CLI separately.</p><p>Run <code>tributary --doctor</code> first. A browser login alone won’t restore your keys. The official CLI can expose sent text in process arguments. Leave compatibility sends off for sensitive conversations.</p><a href="https://github.com/ducks/tributary/blob/main/docs/install.md">Installation guide ↗</a></div>
+</section>
+</main>
+<footer><strong>Tributary</strong><a href="https://github.com/ducks/tributary/issues">Report an issue ↗</a></footer>
+<script src="site.js"></script>
+</body></html>

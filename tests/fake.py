@@ -42,6 +42,25 @@ with tempfile.TemporaryDirectory() as d:
         assert not Path(d, "sent").exists()
         t.send(b"\x03")
         assert t.p.wait(timeout=3) == 0
+    os.environ.update(INBOX_TEST="1", DM_READ="1")
+    with Session(*args) as t:
+        t.wait("[y/N]")
+        t.send("y\r")
+        t.wait("b[1]", 6)
+        t.send("b")
+        t.wait("Bob reacted", 4)
+        t.wait("Bob sent a DM", 5)
+        assert "private marker" not in t.text() and b"private marker" not in t.raw
+        t.send("g\r")
+        t.wait("DIRECT", 4)
+        t.wait("private marker", 5)
+        t.esc()
+        t.wait("b[1]", 3)
+        t.send("bA")
+        t.wait("0 unread", 3)
+        t.esc()
+        t.quit()
+    del os.environ["INBOX_TEST"], os.environ["DM_READ"]
     os.environ["NEW_CONTRACT"] = "1"
     with Session(*args, "--allow-argv") as t:
         t.wait("[y/N]")

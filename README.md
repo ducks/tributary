@@ -53,11 +53,14 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 | Ctrl-N, Enter, Esc | Newline, send, leave draft in memory. Ctrl-J also works where distinct. |
 | Home End, Ctrl-Left Ctrl-Right | Draft edges and word movement |
 | /, n N, @ | Search loaded messages, traverse matches, find structured mentions of your room key |
+| b | Open notifications for the current room. Use j/k to select, Enter to jump, A to mark all read, R to refresh DMs and Esc to return. |
 | m, d | Choose a member with j/k and open a DM, or press d on another author’s post |
 | a, v | Review an incoming invitation, or select another room to invite the recipient into. Confirm with y. |
 | I | Identity, list, backup, restore and create a private (c) or public (C) room |
 | ?, R | Help, reconnect or refresh |
 | q, Ctrl-C | Quit with draft protection, exit immediately |
+
+**Notifications.** The `b[3]` badge means three unread items in this room. The inbox uses loaded posts and keeps read marks for this session. It shows mentions, replies to your loaded posts and individual reactions to your posts. River supplies the original post time for reactions. Times are UTC. Opening the inbox also checks incoming DMs (up to 50 per peer) and enables checks about every 30 seconds while this room is active and idle. River decrypts DMs for the check. The inbox keeps metadata only and hides private previews.
 
 The composer names the open destination. An asterisk marks a draft. A question mark beside an inactive room means activity is unknown. Scrolling pauses follow. The + count covers observed new messages while paused. Search, read markers, drafts and positions last only for this process. Times are UTC. All views have bounded retention.
 

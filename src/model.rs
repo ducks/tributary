@@ -22,6 +22,7 @@ pub struct Room {
     last_identity: String,
     pub identity_changed: bool,
     pub nick: String,
+    pub inbox: crate::inbox::Inbox,
     pub roster: Vec<(String, String)>,
     pub pending: bool,
     attempt: u64,
@@ -76,9 +77,10 @@ impl Room {
                     self.deleted.pop_front();
                 }
             }
-            Change::React(id, s) => {
+            Change::React(id, s, reactors) => {
                 if let Some(m) = self.messages.iter_mut().find(|m| m.id == id) {
                     m.reactions = s;
+                    m.reactors = reactors;
                     self.versions.insert(id, self.clock);
                 }
             }
@@ -177,12 +179,15 @@ pub enum Mode {
     Compose,
     Search,
     Switch,
+    Inbox,
     Help,
     Members,
     Inspect,
     Quit,
 }
 pub enum Action {
+    Notifications,
+    MarkAll,
     Identity,
     Direct,
     Accept,
@@ -305,13 +310,22 @@ impl App {
                 if !k.is_empty() {
                     if !self.room().last_identity.is_empty() && self.room().last_identity != k {
                         self.active().identity_changed = true;
+                        let members = std::mem::take(&mut self.active().inbox.members);
+                        self.active().inbox = crate::inbox::Inbox {
+                            members,
+                            ..Default::default()
+                        };
+                        self.mode = Mode::Normal;
                     }
                     self.active().last_identity = k.clone();
                 }
                 self.active().nick = n;
                 self.active().me = k
             }
-            Ok(Data::Members(v)) => self.active().roster = v,
+            Ok(Data::Members(v, ids)) => {
+                self.active().roster = v;
+                self.active().inbox.members = ids;
+            }
             Ok(Data::Event(c)) => {
                 self.active().apply(c, None);
                 if self.state != "stale" {

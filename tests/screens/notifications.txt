@@ -1,0 +1,14 @@
+ Notifications   3 unread   # Builders
+────────────────────────────────────────────────────────────────────────────────
+ * Sven replied and mentioned you                                   12-26 06:22
+   Thanks for the update
+>* Sven reacted ❤️                                                   12-26 06:20
+   First draft
+ * Sven mentioned you                                               12-26 01:39
+   @Ada can you try a reply from the terminal?
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+ 2/3   R refresh DMs   UTC
+ j/k move  Enter open  A read all  Esc back

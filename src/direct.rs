@@ -14,7 +14,7 @@ pub struct Route {
 }
 pub const STALE: &str = "Identity or membership changed. Return to the room and refresh.";
 pub const UNKNOWN: &str = "Unknown outcome. Refresh before another attempt.";
-fn resolve(rows: &[Value], key: &str) -> Result<String> {
+pub(crate) fn resolve(rows: &[Value], key: &str) -> Result<String> {
     let row = rows
         .iter()
         .find(|r| r["verifying_key"] == key)
@@ -33,7 +33,7 @@ fn resolve(rows: &[Value], key: &str) -> Result<String> {
     }
     Ok(id.into())
 }
-fn token(v: &Value) -> Result<String> {
+pub(crate) fn token(v: &Value) -> Result<String> {
     v["purge_token"]
         .as_str()
         .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))

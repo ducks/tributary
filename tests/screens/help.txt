@@ -9,7 +9,7 @@
                   │ Esc       keep draft / close
                   │ /         search loaded messages
                   │ n N       next / previous match
-                  │ @         loaded mentions
+                  │ @         loaded mentions    b notifications
                   │ m         members   d direct to member / author
                   │ I         identity, backup, restore, create
                   │ a / v     review invitation / invite via DM

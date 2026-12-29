@@ -303,3 +303,61 @@ fn stale_attempt_does_not_complete_a_retry() {
     assert!(!a.room().pending);
     assert!(a.room().draft.text.is_empty())
 }
+
+#[test]
+fn inbox_replay_navigation_and_read_state() {
+    use Action::*;
+    let mut c = Controller {
+        app: App::demo(),
+        pool: Pool::default(),
+        client: None,
+        started: 0,
+        second: false,
+    };
+    let mut desk = workspace::Workspace::default();
+    c.app.simulate("First draft", true, None);
+    let r = c.app.active();
+    let post = r.selected.clone();
+    r.draft.text = "unsent".into();
+    r.inbox
+        .members
+        .insert("MNHORTZN".into(), r.roster[2].1.clone());
+    r.inbox.members.insert("SELF1234".into(), r.me.clone());
+    let event = serde_json::json!({"room":r.key,"type":"reaction","message_id":post,
+        "reactors":{"❤️":["MNHORTZN","MNHORTZN","SELF1234","\u{1b}bad"]},"reactions":{"❤️":2}});
+    for _ in 0..2 {
+        r.apply(wire::decode(&event, Some(&r.key)).unwrap(), None);
+    }
+    c.app
+        .simulate("Thanks for the update", false, Some(post.clone()));
+    let r = c.app.active();
+    r.messages.last_mut().unwrap().mentions.push(r.me.clone());
+    let items = r.notifications();
+    assert_eq!(items.len(), 3);
+    assert!(items[0].title.contains("replied and mentioned"));
+    assert_eq!(items[1].title, "Sven reacted ❤️");
+    desk.act(&mut c, Notifications, 0);
+    desk.act(&mut c, Step(1), 0);
+    screen(&c.app, "notifications", 80, 14);
+    screen(&c.app, "notifications-compact", 44, 10);
+    c.app.simulate("new message", false, Some(post.clone()));
+    desk.act(&mut c, Open, 0);
+    let r = c.app.room();
+    assert!(r.paused && r.selected == post);
+    assert_eq!(r.draft.text, "unsent");
+    assert_eq!(r.unread_count(&r.notifications()), 3);
+    desk.act(&mut c, Notifications, 0);
+    desk.act(&mut c, MarkAll, 0);
+    desk.act(&mut c, Escape, 0);
+    let r = c.app.active();
+    r.apply(wire::decode(&event, Some(&r.key)).unwrap(), None);
+    assert_eq!(r.unread_count(&r.notifications()), 0);
+    r.apply(Change::Remove(post), None);
+    assert!(
+        r.notifications()
+            .iter()
+            .all(|item| !item.title.contains("reacted"))
+    );
+    let other = &c.app.rooms[1];
+    assert_eq!(other.unread_count(&other.notifications()), 1);
+}

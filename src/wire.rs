@@ -25,14 +25,38 @@ pub struct Msg {
     pub text: String,
     pub parent: Option<String>,
     pub edited: bool,
+    pub reactors: Vec<(String, String)>,
     pub reactions: String,
     pub mentions: Vec<String>,
 }
 pub enum Change {
     Post(Msg),
     Remove(String),
-    React(String, String),
+    React(String, String, Vec<(String, String)>),
     Skip,
+}
+fn reactors(v: &Value) -> Vec<(String, String)> {
+    let mut out = vec![];
+    for (emoji, ids) in v["reactors"].as_object().into_iter().flatten().take(16) {
+        let emoji = label(emoji);
+        if emoji.is_empty() || emoji.len() > 64 {
+            continue;
+        }
+        for id in ids
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(1024)
+            .filter_map(Value::as_str)
+        {
+            if id.len() == 8 && id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                out.push((emoji.clone(), id.into()));
+            }
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 fn reactions(v: &Value) -> String {
     v["reactions"]
@@ -61,7 +85,7 @@ pub fn decode(v: &Value, room: Option<&str>) -> Option<Change> {
     let mid = id(v)?;
     match v["type"].as_str() {
         Some("delete") => return Some(Change::Remove(mid)),
-        Some("reaction") => return Some(Change::React(mid, reactions(v))),
+        Some("reaction") => return Some(Change::React(mid, reactions(v), reactors(v))),
         _ => (),
     }
     let text = v["content"].as_str()?;
@@ -90,6 +114,7 @@ pub fn decode(v: &Value, room: Option<&str>) -> Option<Change> {
         text: clean(text),
         parent: id(&v["reply_to"]),
         edited: v["edited"].as_bool().unwrap_or(false) || v["type"] == "edit",
+        reactors: reactors(v),
         reactions: reactions(v),
         mentions,
     }))

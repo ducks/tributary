@@ -106,6 +106,10 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         return;
     }
     let r = a.room();
+    if a.mode == Mode::Inbox {
+        render_inbox(f, r, t);
+        return;
+    }
     let side = if a.direct {
         0
     } else if w >= 100 {
@@ -163,7 +167,17 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
             );
         }
     }
-    let tag = format!(" {demo}{} ", a.state);
+    let unread = if !a.direct && a.mode == Mode::Normal {
+        r.unread_count(&r.notifications())
+    } else {
+        0
+    };
+    let badge = if unread > 0 {
+        format!(" b[{unread}]")
+    } else {
+        String::new()
+    };
+    let tag = format!("{badge} {demo}{} ", a.state);
     let left = width.saturating_sub(tag.len() as u16);
     if !a.direct && a.mode != Mode::Compose {
         row(f, side, 0, left, format!(" # {}", r.name), bold);
@@ -565,4 +579,79 @@ pub fn page(a: &App, w: u16, down: bool, t: Theme) -> crate::model::Action {
         }
     }
     crate::model::Action::Anchor(i, line)
+}
+
+fn render_inbox(f: &mut Frame, r: &Room, t: Theme) {
+    let (w, h) = (f.area().width, f.area().height);
+    let items = r.notifications();
+    let unread = r.unread_count(&items);
+    let cursor = r.cursor(&items);
+    let normal = Style::default().fg(t.text);
+    let accent = normal.fg(t.accent).add_modifier(Modifier::BOLD);
+    let dim = normal.add_modifier(Modifier::DIM);
+    let rule = if t.ascii { "-" } else { "─" }.repeat(w.into());
+    let header = format!(" Notifications   {unread} unread   # {}", r.name);
+    row(f, 0, 0, w, header, accent);
+    row(f, 0, 1, w, &rule, dim);
+    let capacity = (h as usize - 5) / 2;
+    let first = cursor
+        .saturating_sub(capacity / 2)
+        .min(items.len().saturating_sub(capacity));
+    for (n, item) in items.iter().skip(first).take(capacity).enumerate() {
+        let y = (2 + n * 2) as u16;
+        let selected = first + n == cursor;
+        let arrow = if selected { ">" } else { " " };
+        let new = !r.inbox.read.contains(&item.id);
+        let mark = if new { "*" } else { " " };
+        let style = if selected {
+            normal.add_modifier(Modifier::REVERSED)
+        } else if new {
+            accent
+        } else {
+            normal
+        };
+        let stamp = chrono::DateTime::from_timestamp_micros(item.at).unwrap_or_default();
+        let (time, cols) = if w < 60 {
+            (stamp.format("%H:%M").to_string(), 6)
+        } else {
+            (stamp.format("%m-%d %H:%M").to_string(), 12)
+        };
+        row(
+            f,
+            0,
+            y,
+            w - cols - 1,
+            format!("{arrow}{mark} {}", item.title),
+            style,
+        );
+        row(f, w - cols, y, cols, time, dim);
+        row(f, 3, y + 1, w - 4, &item.preview, dim);
+    }
+    if items.is_empty() {
+        row(f, 1, 3, w - 2, "No notifications in this room", accent);
+        row(f, 1, 4, w - 2, "Replies, mentions, reactions and DMs", dim);
+    }
+    row(f, 0, h - 3, w, &rule, dim);
+    let position = if items.is_empty() { 0 } else { cursor + 1 };
+    let state = if r.inbox.status.is_empty() {
+        "R refresh DMs"
+    } else {
+        r.inbox.status
+    };
+    row(
+        f,
+        0,
+        h - 2,
+        w,
+        format!(" {position}/{}   {state}   UTC", items.len()),
+        dim,
+    );
+    row(
+        f,
+        0,
+        h - 1,
+        w,
+        " j/k move  Enter open  A read all  Esc back",
+        accent,
+    );
 }

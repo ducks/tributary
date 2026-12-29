@@ -40,7 +40,10 @@ pub enum Data {
     Connected,
     Rooms(Vec<Listing>),
     Identity(String, String),
-    Members(Vec<(String, String)>),
+    Members(
+        Vec<(String, String)>,
+        std::collections::HashMap<String, String>,
+    ),
     History(u64, Vec<Change>),
     Event(Change),
     Accepted(String),
@@ -225,7 +228,24 @@ fn parse(job: &Job, key: &str, bytes: &[u8]) -> Option<Data> {
             let (n, k) = wire::member(&v);
             Data::Identity(n, k)
         }
-        Job::Members => Data::Members(v.as_array()?.iter().take(1024).map(wire::member).collect()),
+        Job::Members => {
+            let rows = v.as_array()?;
+            let mut ids = std::collections::HashMap::new();
+            let mut roster = vec![];
+            for row in rows.iter().take(1024) {
+                let member = wire::member(row);
+                if let Some(id) = row["member_id"].as_str()
+                    && id.len() == 8
+                {
+                    ids.entry(id.to_owned())
+                        .and_modify(|s: &mut String| s.clear())
+                        .or_insert_with(|| member.1.clone());
+                }
+                roster.push(member);
+            }
+            ids.retain(|_, k| !k.is_empty());
+            Data::Members(roster, ids)
+        }
         Job::History(t) => Data::History(
             *t,
             v.as_array()?

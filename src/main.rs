@@ -3,6 +3,7 @@ mod demo;
 mod direct;
 mod editor;
 mod identity;
+mod inbox;
 mod input;
 mod model;
 mod service;

@@ -108,6 +108,13 @@ elif a[:2] == ["member", "list"]:
 elif a[:2] == ["message", "list"]:
     if os.getenv("NEW_CONTRACT"):
         print("warning: River's room contract is NEWER than this riverctl. SECRET", file=sys.stderr)
+    if os.getenv("INBOX_TEST"):
+        print(json.dumps([{
+            "message_id": "3", "timestamp": "2026-12-25T02:00:00Z",
+            "author_verifying_key": key, "content": "Public post",
+            "reactors": {"❤️": ["BCDEFGHJ"]}, "reactions": {"❤️": 1},
+        }]))
+        sys.exit(0)
     time.sleep(0.4)
     print("[]")
 elif a[:2] == ["message", "stream"]:
@@ -140,6 +147,10 @@ elif a[:2] == ["message", "stream"]:
 elif a[:2] == ["dm", "send"] and os.getenv("DM_READ"):
     (root / "dmsend").touch()
     sys.exit(1)
+elif a[:2] == ["dm", "list"] and os.getenv("INBOX_TEST"):
+    print(json.dumps([{"counterparty": "BCDEFGHJ", "counterparty_nickname": "Bob",
+                       "messages": [{"direction": "incoming", "timestamp_unix": 1800000000,
+                                     "purge_token": "d" * 32, "body": "private marker"}]}]))
 elif a[:2] == ["dm", "list"]:
     print("[]")
 elif os.getenv("STDIN_TEST") and a[1] in ("send", "reply"):

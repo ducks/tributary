@@ -253,6 +253,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         } else {
             "follow".into()
         };
+        let shortcuts = "i write  m members  I identity  b notifications  ? help";
         let hint = if r.pending {
             "pending"
         } else if r.receipt.starts_with("unknown") || r.receipt.starts_with("failed") {
@@ -266,15 +267,26 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         } else {
             if a.direct {
                 "i write  R refresh  a invite  Esc room"
+            } else if a.mode == Mode::Normal {
+                shortcuts
             } else {
                 "i write  m members  I identity  ? help"
             }
         };
-        format!(
+        let full = format!(
             " {mode}  {}#{}  {follow}  {hint}",
             fit(&r.nick, 8).trim(),
             short(&r.me)
-        )
+        );
+        if full.width() <= w as usize || hint != shortcuts {
+            full
+        } else if r.paused {
+            format!(" {follow}  b notifications  ? help")
+        } else if w >= 64 {
+            format!(" {mode}  {hint}")
+        } else {
+            format!(" {mode}  i write  b notifications  ? help")
+        }
     };
     let status = if t.ascii {
         status.replace('•', "|")

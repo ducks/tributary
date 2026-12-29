@@ -75,7 +75,7 @@ elif a[:2] in (["identity", "export"], ["identity", "import"]):
         )
     )
 elif a == ["--version"]:
-    print("river 0.2.37")
+    print("river", os.getenv("FAKE_VERSION", "0.2.37"))
 elif probe:
     if os.getenv("PROBE_ERROR"):
         print('{"status":"error","message":"SECRET"}')
@@ -106,6 +106,8 @@ elif a[:2] == ["member", "list"]:
         sys.exit(0)
     print('[{"nickname":"","verifying_key":null}]')
 elif a[:2] == ["message", "list"]:
+    if os.getenv("NEW_CONTRACT"):
+        print("warning: River's room contract is NEWER than this riverctl. SECRET", file=sys.stderr)
     time.sleep(0.4)
     print("[]")
 elif a[:2] == ["message", "stream"]:
@@ -162,6 +164,9 @@ elif os.getenv("STDIN_TEST") and a[1] in ("send", "reply"):
         sys.exit(1)
     else:
         print(json.dumps({"status": "success", "message_id": "33"}))
+elif a[:2] == ["message", "send"] and os.getenv("NEW_CONTRACT"):
+    (root / "sent").touch()
+    sys.exit(1)
 elif a[:2] == ["message", "reply"]:
     assert a[2:] == [key, "--", "-1", "--test"]
     (root / "sent").touch(exist_ok=False)

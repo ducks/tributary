@@ -3,7 +3,11 @@ use serde_json::Value;
 use std::{
     io::{self, BufRead, BufReader, Read},
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver, SyncSender},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, SyncSender},
+    },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -32,7 +36,7 @@ pub enum Job {
     },
 }
 pub enum Data {
-    Compatible,
+    Compatible(&'static str),
     Connected,
     Rooms(Vec<Listing>),
     Identity(String, String),
@@ -62,14 +66,14 @@ impl Failure {
     }
 }
 impl Client {
-    pub fn check(&self) -> Result<(), String> {
+    pub fn check(&self) -> Result<&'static str, String> {
         match self.diagnostic(Job::Version) {
-            Ok(Data::Compatible) => Ok(()),
+            Ok(Data::Compatible(version)) => Ok(version),
             Err(Failure::Unavailable) => {
                 Err("Missing riverctl. Set --riverctl or try --demo".into())
             }
             Err(Failure::Timeout) => Err("Version check timed out".into()),
-            _ => Err("Expected riverctl 0.2.37".into()),
+            _ => Err("Expected riverctl 0.2.37 or 0.2.38".into()),
         }
     }
 
@@ -194,7 +198,11 @@ impl Client {
 }
 fn parse(job: &Job, key: &str, bytes: &[u8]) -> Option<Data> {
     if matches!(job, Job::Version) {
-        return (bytes.trim_ascii() == b"river 0.2.37").then_some(Data::Compatible);
+        return match bytes.trim_ascii() {
+            b"river 0.2.37" => Some(Data::Compatible("0.2.37")),
+            b"river 0.2.38" => Some(Data::Compatible("0.2.38")),
+            _ => None,
+        };
     }
     let v: Value = serde_json::from_slice(bytes).ok()?;
     Some(match job {
@@ -298,8 +306,34 @@ impl Drop for Task {
     }
 }
 #[derive(Default)]
-pub struct Pool(Vec<Task>);
+pub struct Pool(Vec<Task>, Arc<AtomicBool>);
+
+// The CLI can warn during a successful read, including a long-running stream.
+// Keep only enough overlap to recognize a warning split across pipe reads.
+fn drain_stderr(mut err: impl Read, outdated: &AtomicBool) {
+    const WARNING: &[u8] = b"River's room contract is NEWER than this riverctl";
+    let mut buf = [0; 4096];
+    let mut kept = 0;
+    loop {
+        let n = match err.read(&mut buf[kept..]) {
+            Ok(0) => break,
+            Ok(n) => kept + n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        if buf[..n].windows(WARNING.len()).any(|w| w == WARNING) {
+            outdated.store(true, Ordering::Relaxed);
+            let _ = io::copy(&mut err, &mut io::sink());
+            break;
+        }
+        kept = n.min(WARNING.len() - 1);
+        buf.copy_within(n - kept..n, 0);
+    }
+}
 impl Pool {
+    pub fn outdated(&self) -> bool {
+        self.1.load(Ordering::Relaxed)
+    }
     pub fn history_busy(&self) -> bool {
         self.0.iter().any(|t| matches!(t.job, Job::History(_)))
     }
@@ -339,12 +373,11 @@ impl Pool {
             None
         };
         let out = child.stdout.take().unwrap();
-        let mut err = child.stderr.take().unwrap();
+        let err = child.stderr.take().unwrap();
         let (j, k) = (job.clone(), key.clone());
         let reader = Some(thread::spawn(move || read_output(out, &j, &k, tx)));
-        let drain = Some(thread::spawn(move || {
-            let _ = io::copy(&mut err, &mut io::sink());
-        }));
+        let outdated = Arc::clone(&self.1);
+        let drain = Some(thread::spawn(move || drain_stderr(err, &outdated)));
         self.0.push(Task {
             job,
             key,
@@ -427,6 +460,19 @@ impl Pool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn detects_split_warning_without_matching_unrelated_output() {
+        let flag = AtomicBool::default();
+        drain_stderr(&b"SECRET NEWER"[..], &flag);
+        assert!(!flag.load(Ordering::Relaxed));
+        drain_stderr(
+            (&b"warning: River's room contract"[..])
+                .chain(&b" is NEWER than this riverctl. SECRET"[..]),
+            &flag,
+        );
+        assert!(flag.load(Ordering::Relaxed));
+        assert!(parse(&Job::Version, "", b"river 0.2.39").is_none());
+    }
     #[test]
     fn overload_is_explicit() {
         let (tx, _rx) = mpsc::sync_channel(1);

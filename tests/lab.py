@@ -142,7 +142,7 @@ def inside(ns, d, mode):
         except ValueError:
             raise SystemExit("Invalid JSON " + str(args[:2])) from None
 
-    require(sp.check_output(["riverctl", "-V"]).strip() == b"river 0.2.37", "Wrong CLI")
+    require(sp.check_output(["riverctl", "-V"]).strip() in (b"river 0.2.37", b"river 0.2.38"), "Wrong CLI")
     from terminal import binary
 
     def probe(url):

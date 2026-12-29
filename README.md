@@ -63,7 +63,7 @@ The composer names the open destination. An asterisk marks a draft. A question m
 
 ## Connect deliberately
 
-Use the tested riverctl 0.2.37 and a running Freenet node. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. For a raw invitation use a trusted client with private entry. The tested CLI takes the code on its command line. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
+Use riverctl 0.2.38 and a running Freenet node. Tributary also accepts 0.2.37 for compatible networks. If River reports a newer room contract, Tributary keeps chat readable and blocks sends. Update riverctl and restart Tributary. The argv flags cannot override contract compatibility. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. For a raw invitation use a trusted client with private entry. The tested CLI takes the code on its command line. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
 
     tributary --doctor
     tributary --doctor --probe

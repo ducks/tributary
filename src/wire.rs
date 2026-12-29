@@ -1,4 +1,4 @@
-//! riverctl 0.2.37. Decode at the trust boundary.
+//! riverctl 0.2.37 and 0.2.38. Decode at the trust boundary.
 use crate::editor::{clean, label};
 use serde::Deserialize;
 use serde_json::Value;

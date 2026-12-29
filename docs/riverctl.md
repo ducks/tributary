@@ -1,5 +1,8 @@
 # River transport record
 
+Use [riverctl 0.2.38](https://github.com/freenet/river/releases/tag/riverctl-v0.2.38) for the network generation checked on 2026-12-29. The 0.2.37 CLI can still read this generation but refuses writes after saving a local copy. A local copy alone cannot confirm delivery. Tributary detects the newer-contract warning on room reads and writes, discards raw diagnostics and blocks chat sends until restart. Check the selected executable with `tributary --doctor`. The offline check verifies the CLI version only.
+
+
 Tested 2026-12-26 UTC. Source https://github.com/freenet/river at 915afa53d151ed242f4fa9cf829fc9c700f9440e. Inspected README.md, cli/README.md, cli/build.rs, cli/src/{main,lib,api,storage,error,pointer}.rs and commands/{room,message,member,identity,invite}.rs. Ran -V and subcommand help against the locally compiled binary. No installed riverctl was on PATH.
 
 | Combination | Evidence |

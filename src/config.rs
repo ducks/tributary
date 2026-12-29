@@ -40,7 +40,7 @@ pub struct Args {
     /// Use this ws:// or wss:// Freenet endpoint
     #[arg(long)]
     pub node_url: Option<String>,
-    /// Select the riverctl 0.2.37 executable
+    /// Select riverctl 0.2.38 or 0.2.37
     #[arg(long)]
     pub riverctl: Option<String>,
     /// Enable sends. Message text will be visible in process arguments.

@@ -24,7 +24,7 @@ The archive includes completions for Bash, Zsh, Fish, Elvish, PowerShell and Nus
 
 ## Connect deliberately
 
-On x86-64, `./install --with-riverctl` also fetches the separate [River CLI 0.2.37](https://github.com/freenet/river/releases/tag/riverctl-v0.2.37) directly from upstream over HTTPS using curl. It verifies the pinned SHA-256 before extraction. This CLI uses LGPL-3.0-only. [Source and license](https://github.com/freenet/river/tree/99788ef7e2f8d983f23b987c7ae33b548631c29a). No River executable is inside the Tributary archive. No official Linux ARM CLI archive is supplied by that release.
+On x86-64, `./install --with-riverctl` also fetches the separate [River CLI 0.2.38](https://github.com/freenet/river/releases/tag/riverctl-v0.2.38) directly from upstream over HTTPS using curl. It verifies the pinned SHA-256 before extraction. This CLI uses LGPL-3.0-only. [Source and license](https://github.com/freenet/river/tree/e7abecd8a35692e6168c0d4904d3ee40610bd41e). No River executable is inside the Tributary archive. No official Linux ARM CLI archive is supplied by that release.
 
 You need a running Freenet node and a River CLI profile for live rooms. Start with `tributary --doctor` to check the selected executable offline. Use `tributary --doctor --probe` to contact the configured node with a temporary profile. Check the endpoint and profile before approving live access. If ~/.local/bin is outside PATH, supply the absolute path with --riverctl. See recovery.md before using personal data. A browser login does not create a CLI identity. The official CLI exposes message bodies through process arguments. Sending is disabled unless you explicitly accept the corresponding exposure. Keep sensitive content out of compatibility mode.
 

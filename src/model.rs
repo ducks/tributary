@@ -230,6 +230,7 @@ pub struct App {
     pub input: Editor,
     pub demo: bool,
     pub allow: bool,
+    pub outdated: bool,
     pub protected: [bool; 2],
     pub tiny: bool,
     pub private_drafts: bool,
@@ -395,6 +396,9 @@ impl App {
                 }
                 Open if compose => {
                     if self.tiny {
+                        return Effect::None;
+                    }
+                    if self.outdated {
                         return Effect::None;
                     }
                     let protected = self.protected[usize::from(self.room().reply.is_some())];

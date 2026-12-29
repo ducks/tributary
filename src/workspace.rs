@@ -316,7 +316,9 @@ impl Workspace {
         let area = f.area();
         let tiny = area.width < 44 || area.height < 10;
         let a = if let Some(k) = &self.current {
-            self.threads.get_mut(k).unwrap()
+            let thread = self.threads.get_mut(k).unwrap();
+            thread.outdated = c.app.outdated;
+            thread
         } else {
             &mut c.app
         };
@@ -649,6 +651,11 @@ impl Workspace {
             return false;
         };
         let app = self.threads.get_mut(&k).unwrap();
+        if c.app.outdated
+            && (matches!(a, Invite) || (app.mode == Mode::Compose && matches!(a, Open)))
+        {
+            return false;
+        }
         if app.mode == Mode::Normal {
             match a {
                 Escape | Switch | Quit => {

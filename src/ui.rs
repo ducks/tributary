@@ -173,6 +173,8 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         let (name, key) = &r.roster[1];
         let transport = if a.demo {
             "DEMO"
+        } else if a.outdated {
+            "read"
         } else if a.exposed {
             "ARGV!"
         } else if a.allow {
@@ -198,6 +200,8 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
     } else if a.mode == Mode::Compose {
         let channel = if a.demo {
             "DEMO"
+        } else if a.outdated {
+            "read"
         } else if a.protected[usize::from(r.reply.is_some())] {
             "stdin"
         } else if a.allow {
@@ -222,6 +226,13 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
     }
     let status = if a.mode == Mode::Quit {
         "Discard unsent work? q confirm / Esc back".into()
+    } else if a.outdated {
+        if w < 64 {
+            "Read only • update riverctl and restart"
+        } else {
+            "Read only • newer room contract • update riverctl and restart"
+        }
+        .into()
     } else {
         let follow = if r.paused {
             format!("+{} G live", r.unread.len())

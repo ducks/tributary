@@ -351,6 +351,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
                 && ready
                 && view.mode == Mode::Normal
                 && !view.room_focus
+                && !desk.navigating()
             {
                 ui::page(
                     view,

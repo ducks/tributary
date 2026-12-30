@@ -165,8 +165,12 @@ fn theme_mapping() {
     );
 }
 fn screen(a: &App, name: &str, w: u16, h: u16) {
+    screen_with_sidebar(a, name, w, h, &workspace::sidebar::Sidebar::rooms(a));
+}
+fn screen_with_sidebar(a: &App, name: &str, w: u16, h: u16, sidebar: &workspace::sidebar::Sidebar) {
     let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
-    term.draw(|f| ui::render(f, a, Theme::default())).unwrap();
+    term.draw(|f| ui::render(f, a, Theme::default(), sidebar))
+        .unwrap();
     let b = term.backend().buffer();
     let mut text = String::new();
     for y in 0..h {
@@ -263,7 +267,7 @@ fn direct_layout_and_routing() {
         ("dm-narrow", 60, 16),
         ("dm-tiny", 30, 7),
     ] {
-        screen(w.view(&c), name, width, height);
+        screen_with_sidebar(w.view(&c), name, width, height, &w.sidebar(&c));
     }
     let mut term = Terminal::new(TestBackend::new(30, 7)).unwrap();
     term.draw(|f| w.render(&mut c, f, Theme::default()))
@@ -271,6 +275,19 @@ fn direct_layout_and_routing() {
     w.act(&mut c, Open, 2);
     assert_eq!(w.view(&c).room().draft.text, "DM for Bob 界");
     w.act(&mut c, Escape, 3);
+    w.act(&mut c, Focus, 3);
+    screen_with_sidebar(w.view(&c), "sidebar", 50, 14, &w.sidebar(&c));
+    for action in [Top, Open] {
+        w.act(&mut c, action, 3);
+    }
+    assert_eq!(c.app.open, 0);
+    assert!(!w.view(&c).direct);
+    assert_eq!(w.sidebar(&c).entries.len(), 3);
+    for action in [Focus, Step(1), Open, Focus, Bottom, Open] {
+        w.act(&mut c, action, 3);
+    }
+    assert!(w.view(&c).direct);
+    assert_eq!(w.view(&c).room().draft.text, "DM for Bob 界");
     w.act(&mut c, Escape, 3);
     assert!(w.view(&c).room().draft.text.is_empty());
     c.app.open = 0;

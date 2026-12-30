@@ -1,12 +1,12 @@
- ⑂ Tributary        # Builders                                        DEMO live
->* Builders       │  01:21 Sven        Příliš žluťoučký kůň úpěl ďábelské ódy.
-  Placeville      │  01:23 Lin#GgBaC   Åsa kör testet på nytt. Tack!
-  General         │  01:25 Eliška      Here’s the small reproducer.
-                  │  01:27 Lin#8qbHb   fn main() {
-                  │                        let rooms = ["north", "south"];
+  Tributary       │ # Builders                                        DEMO live
+                  │  01:21 Sven        Příliš žluťoučký kůň úpěl ďábelské ódy.
+  CHANNELS  3     │  01:23 Lin#GgBaC   Åsa kör testet på nytt. Tack!
+ >* Builders      │  01:25 Eliška      Here’s the small reproducer.
+ #  Placeville    │  01:27 Lin#8qbHb   fn main() {
+ #  General       │                        let rooms = ["north", "south"];
                   │                        for room in rooms {
-                  │                            println!("{room}");
-                  │                        }
+  DMs  0          │                            println!("{room}");
+  M  Find member  │                        }
                   │                    }
                   │  01:30 Sven        No duplicates on my side. 🚀  👍  3
                   │  01:32 Lin#GgBaC   I switched back and the draft was still
@@ -20,5 +20,5 @@
                   │
                   │
                   │
-                  │/ loaded:
+  Tab  Browse     │/ loaded:
  SEARCH  Ada#4vJ9J  follow  i write  m members  I identity  ? help

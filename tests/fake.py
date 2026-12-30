@@ -46,7 +46,10 @@ with tempfile.TemporaryDirectory() as d:
     with Session(*args) as t:
         t.wait("[y/N]")
         t.send("y\r")
-        t.wait("b[1]", 6)
+        t.wait("@! Bob", 6)
+        t.wait("@  Carol")
+        t.wait("b[2]")
+        assert b"outgoing marker" not in t.raw
         t.send("b")
         t.wait("Bob reacted", 4)
         t.wait("Bob sent a DM", 5)

@@ -4,6 +4,7 @@ use crate::{
     input::HELP,
     model::{App, Mode, Room},
     wire::Msg,
+    workspace::sidebar::{Sidebar, Target},
 };
 use ratatui::{
     Frame,
@@ -90,7 +91,7 @@ fn prose(text: &str, width: usize) -> Vec<String> {
 fn time(m: &Msg) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::from_timestamp_micros(m.at).unwrap_or_default()
 }
-pub fn render(f: &mut Frame, a: &App, t: Theme) {
+pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
     let (w, h) = (f.area().width, f.area().height);
     let normal = Style::default().fg(t.text);
     let bold = normal.add_modifier(Modifier::BOLD);
@@ -110,15 +111,22 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         render_inbox(f, r, t);
         return;
     }
-    let side = if a.direct {
-        0
-    } else if w >= 100 {
+    let side = if w >= 100 {
         26
     } else if w >= 72 {
         19
     } else {
         0
     };
+    let focused = sidebar.focus.is_some();
+    if side > 0 || focused {
+        let compact = side == 0;
+        render_sidebar(f, sidebar, if compact { w } else { side }, t, compact);
+        if compact {
+            row(f, 0, h - 1, w, " j/k select  Enter open  Esc back", accent);
+            return;
+        }
+    }
     let width = w - side;
     let mode = match a.mode {
         Mode::Compose => "INSERT",
@@ -129,45 +137,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         _ if a.room_focus => "ROOMS",
         _ => "NORMAL",
     };
-    let mark = if t.ascii { "+" } else { "⑂" };
     let demo = if a.demo { "DEMO " } else { "" };
-    if side > 0 {
-        row(f, 0, 0, side, format!(" {mark} Tributary"), accent);
-        for y in 1..h - 1 {
-            row(f, side - 1, y, 1, if t.ascii { "|" } else { "│" }, dim)
-        }
-        let start = (a.highlight + 3).saturating_sub(h as usize);
-        for (i, other) in a.rooms.iter().enumerate().skip(start).take(h as usize - 2) {
-            let s = if i == a.open {
-                ">"
-            } else if a.demo {
-                " "
-            } else {
-                "?"
-            };
-            let flag = if other.pending {
-                "..."
-            } else if !other.draft.text.is_empty() {
-                "*"
-            } else {
-                ""
-            };
-            row(
-                f,
-                0,
-                1 + (i - start) as u16,
-                side - 1,
-                format!("{s}{flag} {}", other.name),
-                if a.room_focus && i == a.highlight {
-                    selected
-                } else if a.open == i {
-                    accent
-                } else {
-                    normal
-                },
-            );
-        }
-    }
     let unread = if !a.direct && a.mode == Mode::Normal {
         r.unread_count(&r.notifications())
     } else {
@@ -201,14 +171,14 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
             " DIRECT {}#{} via {} {}",
             fit(name, 7).trim(),
             short(key),
-            fit(&r.name, if w >= 54 { 14 } else { 8 }).trim(),
+            fit(&r.name, if width >= 54 { 14 } else { 8 }).trim(),
             transport
         );
         row(
             f,
+            side,
             0,
-            0,
-            w,
+            width,
             format!("{route}  {}  as {}", a.state, r.nick),
             accent,
         );
@@ -239,7 +209,9 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
             accent,
         )
     }
-    let status = if a.mode == Mode::Quit {
+    let status = if focused {
+        " j/k select   Enter open   Tab or Esc back".into()
+    } else if a.mode == Mode::Quit {
         "Discard unsent work? q confirm / Esc back".into()
     } else if a.mode == Mode::MemberSearch {
         if a.note.is_empty() {
@@ -374,7 +346,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         if Some(i) == unread {
             timeline.push((i, Line::styled("  -- unread below --", accent), false))
         }
-        let active = i == index && !a.room_focus;
+        let active = i == index && !focused;
         let name = fit(&speaker(r, m), nw);
         for (j, line) in prose(&body(r, m, t.ascii), width as usize - indent)
             .into_iter()
@@ -702,6 +674,108 @@ fn render_inbox(f: &mut Frame, r: &Room, t: Theme) {
         h - 1,
         w,
         " j/k move  Enter open  A read all  Esc back",
+        accent,
+    );
+}
+
+fn render_sidebar(f: &mut Frame, bar: &Sidebar, width: u16, t: Theme, compact: bool) {
+    let h = f.area().height;
+    let text = Style::default().fg(t.text);
+    let dim = text.add_modifier(Modifier::DIM);
+    let accent = text.fg(t.accent).add_modifier(Modifier::BOLD);
+    let selected = if t.bg == ratatui::style::Color::Reset {
+        accent.add_modifier(Modifier::REVERSED)
+    } else {
+        accent.bg(t.bg).fg(t.selected)
+    };
+    let rail = width - u16::from(!compact);
+    if !compact {
+        for y in 0..h - 1 {
+            row(f, rail, y, 1, if t.ascii { "|" } else { "│" }, dim)
+        }
+    }
+    row(f, 0, 0, rail, "  Tributary", accent);
+    let (channels, dms) = bar.entries.split_at(bar.channels);
+    let space = (h - 7) as usize;
+    let channel_rows = channels
+        .len()
+        .min((space / 2).max(space.saturating_sub(dms.len().max(1))));
+    let sections = [
+        ("CHANNELS", 2, channels, channel_rows),
+        ("DMs", 4 + channel_rows as u16, dms, space - channel_rows),
+    ];
+    for (title, y, items, capacity) in sections {
+        let cursor = bar
+            .focus
+            .as_ref()
+            .and_then(|target| items.iter().position(|entry| &entry.target == target));
+        let active = items.iter().position(|entry| entry.target == bar.active);
+        let i = cursor.or(active).unwrap_or(0);
+        let count = if items.len() > capacity {
+            format!("{}/{}", i + 1, items.len())
+        } else {
+            items.len().to_string()
+        };
+        row(
+            f,
+            0,
+            y,
+            rail,
+            format!("  {title}  {count}"),
+            if cursor.is_some() { accent } else { dim },
+        );
+        if items.is_empty() {
+            let hint = match bar.status {
+                "Checking DMs" => "  Loading...",
+                "DM check failed" => "  Unavailable",
+                _ => "  M  Find member",
+            };
+            row(f, 0, y + 1, rail, hint, dim);
+        }
+        let start = i
+            .saturating_sub(capacity / 2)
+            .min(items.len().saturating_sub(capacity));
+        for (n, item) in items.iter().enumerate().skip(start).take(capacity) {
+            let style = if cursor == Some(n) {
+                selected
+            } else if active == Some(n) || item.marker == "!" {
+                accent
+            } else {
+                text
+            };
+            let mark = if active == Some(n) {
+                ">"
+            } else if matches!(item.target, Target::Channel(_)) {
+                "#"
+            } else {
+                "@"
+            };
+            let flag = if item.marker.is_empty() {
+                " "
+            } else {
+                item.marker
+            };
+            let label = fit(&item.name, (rail - 4) as usize);
+            row(
+                f,
+                0,
+                y + 1 + (n - start) as u16,
+                rail,
+                format!(" {mark}{flag} {label}"),
+                style,
+            );
+        }
+    }
+    row(
+        f,
+        0,
+        h - 2,
+        rail,
+        if bar.focus.is_some() {
+            "  Tab  Chat"
+        } else {
+            "  Tab  Browse"
+        },
         accent,
     );
 }

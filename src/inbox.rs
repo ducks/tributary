@@ -23,6 +23,7 @@ pub struct Item {
     pub preview: String,
 }
 pub struct Direct {
+    pub incoming: bool,
     pub peer: String,
     pub token: String,
     pub at: i64,
@@ -102,7 +103,7 @@ impl Room {
                 }
             }
         }
-        for dm in &self.inbox.direct {
+        for dm in self.inbox.direct.iter().filter(|dm| dm.incoming) {
             if let Some(name) = names.get(&dm.peer) {
                 items.push(Item {
                     id: Id(dm.token.clone(), Kind::Direct(dm.peer.clone())),
@@ -131,7 +132,7 @@ impl Room {
 }
 
 impl Service<'_> {
-    pub fn incoming(&self, owner: &str, me: &str) -> Result<Vec<Direct>> {
+    pub fn dm_index(&self, owner: &str, me: &str) -> Result<Vec<Direct>> {
         use crate::direct::{STALE, resolve, token};
         let roster = self.dm_roster(owner, me)?;
         let rows = roster.as_array().ok_or(BAD)?;
@@ -152,12 +153,15 @@ impl Service<'_> {
                 continue;
             };
             for m in thread["messages"].as_array().ok_or(BAD)? {
-                if m["direction"] != "incoming" {
-                    continue;
-                }
+                let incoming = match m["direction"].as_str() {
+                    Some("incoming") => true,
+                    Some("outgoing") => false,
+                    _ => return Err(BAD),
+                };
                 let token = token(m)?;
                 if seen.insert(token.clone()) {
                     found.push(Direct {
+                        incoming,
                         peer: peer.into(),
                         token,
                         at: m["timestamp_unix"]

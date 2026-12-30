@@ -101,6 +101,9 @@ elif a[:2] == ["member", "list"]:
                         "verifying_key": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
                     },
                 ][1 if os.getenv("PRUNED_SENDER") else 0:]
+                + ([{"member_id": "CDEFGHJK", "nickname": "Carol",
+                     "verifying_key": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq"}]
+                   if os.getenv("INBOX_TEST") else [])
             )
         )
         sys.exit(0)
@@ -148,9 +151,14 @@ elif a[:2] == ["dm", "send"] and os.getenv("DM_READ"):
     (root / "dmsend").touch()
     sys.exit(1)
 elif a[:2] == ["dm", "list"] and os.getenv("INBOX_TEST"):
-    print(json.dumps([{"counterparty": "BCDEFGHJ", "counterparty_nickname": "Bob",
+    threads = [{"counterparty": "BCDEFGHJ", "counterparty_nickname": "Bob",
                        "messages": [{"direction": "incoming", "timestamp_unix": 1800000000,
-                                     "purge_token": "d" * 32, "body": "private marker"}]}]))
+                                     "purge_token": "d" * 32, "body": "private marker"}]}]
+    if "--with" not in a:
+        threads.append({"counterparty": "CDEFGHJK", "counterparty_nickname": "Carol",
+                        "messages": [{"direction": "outgoing", "timestamp_unix": 1799999999,
+                                      "purge_token": "e" * 32, "body": "outgoing marker"}]})
+    print(json.dumps(threads))
 elif a[:2] == ["dm", "list"]:
     print("[]")
 elif os.getenv("STDIN_TEST") and a[1] in ("send", "reply"):

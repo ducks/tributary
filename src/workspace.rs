@@ -1,4 +1,5 @@
 //! Foreground identity and DM operations share one bounded, cancelable worker.
+pub mod sidebar;
 use crate::{
     Controller,
     config::Theme,
@@ -50,6 +51,7 @@ enum Panel {
 }
 #[derive(Default)]
 pub struct Workspace {
+    selection: Option<sidebar::Target>,
     jump: Option<(Route, String)>,
     checking: bool,
     exports: std::collections::HashSet<(String, String)>,
@@ -218,7 +220,17 @@ impl Workspace {
                     let a = self.threads.get_mut(&k).unwrap();
                     match result {
                         Ok(rows) => {
+                            let visible = self.current.as_ref() == Some(&k)
+                                && c.app.room().key == k.owner
+                                && c.app.room().me == k.me
+                                && self.panel == Panel::Closed;
                             for m in rows {
+                                if visible && m.author == k.peer {
+                                    c.app.active().inbox.read.insert(crate::inbox::Id(
+                                        m.id.clone(),
+                                        crate::inbox::Kind::Direct(k.peer.clone()),
+                                    ));
+                                }
                                 a.active().apply(Change::Post(m), None)
                             }
                             if self.jump.as_ref().is_some_and(|(route, _)| route == &k) {
@@ -288,7 +300,7 @@ impl Workspace {
             && matches!(c.app.mode, Mode::Normal | Mode::Inbox)
             && c.app.state == "live"
             && !c.app.room().me.is_empty()
-            && c.app.room().inbox.refresh_at.is_some_and(|due| now >= due)
+            && c.app.room().inbox.refresh_at.is_none_or(|due| now >= due)
         {
             self.check_inbox(c);
             return true;
@@ -378,7 +390,7 @@ impl Workspace {
         a.narrow = area.width < 72;
         a.page = area.height.saturating_sub(5).max(1) as usize;
         if !self.panel() || tiny {
-            crate::ui::render(f, self.view(c), t);
+            crate::ui::render(f, self.view(c), t, &self.sidebar(c));
             return;
         }
         let r = c.app.room();
@@ -700,7 +712,7 @@ impl Workspace {
         r.inbox.status = "Checking DMs";
         self.checking = true;
         self.start(c, move |s| {
-            let result = s.incoming(&owner, &me);
+            let result = s.dm_index(&owner, &me);
             Reply::Incoming(owner, me, result)
         });
     }
@@ -778,6 +790,9 @@ impl Workspace {
         use Action::*;
         if matches!(a, Exit) {
             return true;
+        }
+        if self.navigate(c, &a, now) {
+            return false;
         }
         let Some(k) = self.current.clone() else {
             if c.app.mode == Mode::Inbox {

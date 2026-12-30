@@ -4,7 +4,7 @@ use crate::model::{
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 pub const HELP: &[&str] = &[
-    "Tab       rooms / messages",
+    "Tab       channels and DMs / chat",
     "j k       move   •   g G   first / live",
     "PgUp/Dn   page   •   Enter   open / inspect",
     "Space     find room",

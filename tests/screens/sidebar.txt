@@ -1,0 +1,14 @@
+  Tributary
+
+  CHANNELS  3
+ #  Builders
+ #  Placeville
+ #  General
+
+  DMs  1
+ >* Bob
+
+
+
+  Tab  Chat
+ j/k select  Enter open  Esc back

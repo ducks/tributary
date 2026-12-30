@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as d:
         assert not Path(d, "sent").exists()
         t.send(b"\x03")
         assert t.p.wait(timeout=3) == 0
-    os.environ.update(INBOX_TEST="1", DM_READ="1")
+    os.environ.update(INBOX_TEST="1", DM_READ="1", PRUNED_SENDER="1")
     with Session(*args) as t:
         t.wait("[y/N]")
         t.send("y\r")
@@ -60,7 +60,7 @@ with tempfile.TemporaryDirectory() as d:
         t.wait("0 unread", 3)
         t.esc()
         t.quit()
-    del os.environ["INBOX_TEST"], os.environ["DM_READ"]
+    del os.environ["INBOX_TEST"], os.environ["DM_READ"], os.environ["PRUNED_SENDER"]
     os.environ["NEW_CONTRACT"] = "1"
     with Session(*args, "--allow-argv") as t:
         t.wait("[y/N]")

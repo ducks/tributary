@@ -117,6 +117,8 @@ def inside(ns, d, mode):
         Path(d, str(i)).mkdir()
 
     def base(i):
+        # The rejoin test uses a third profile on node 2.
+        node = 2 if i == 4 else i
         return [
             "riverctl",
             "--no-version-check",
@@ -125,7 +127,7 @@ def inside(ns, d, mode):
             "--config-dir",
             d + "/" + str(i),
             "--node-url",
-            f"ws://127.0.0.1:750{i}/v1/contract/command?encodingProtocol=native",
+            f"ws://127.0.0.1:750{node}/v1/contract/command?encodingProtocol=native",
         ]
 
     def cli(i, *args):
@@ -179,6 +181,66 @@ def inside(ns, d, mode):
     )
     print("Private node and invalid route probes passed", file=sys.stderr)
     if mode == "--probe-only":
+        return
+
+    if mode == "--dm-rejoin":
+        from terminal import Session
+
+        key = cli(
+            3, "room", "create", "--name", "Rejoin", "--nickname", "Alice"
+        )["owner_key"]
+        cli(3, "room", "config", key, "--max-messages", "1")
+
+        def join(i, nick):
+            code = cli(3, "invite", "create", key)["invitation_code"]
+            cli(i, "invite", "accept", "--nickname", nick, code)
+            return cli(i, "identity", "whoami", key)["verifying_key"]
+
+        def members(i):
+            return {row["verifying_key"] for row in cli(i, "member", "list", key)}
+
+        bob = join(2, "Bob")
+        require(bob in members(3), "Missing initial membership")
+        print("Initial membership confirmed", file=sys.stderr)
+        # A second join evicts Bob's only event from this one-event room.
+        Path(d, "4").mkdir()
+        join(4, "Carol")
+        require(bob not in members(2) and bob not in members(3), "Sender still present")
+        print("Sender pruned on both peers", file=sys.stderr)
+        marker = uuid.uuid4().hex
+        with Session(
+            "--room", key, "--allow-dm-argv",
+            "--river-config-dir", d + "/2",
+            "--node-url", base(2)[-1],
+        ) as t:
+            t.wait("[y/N]")
+            t.send("y\r")
+            t.wait("Bob#" + bob[:5], 90)
+            t.wait(" live", 90)
+            t.send("m")
+            t.wait(key[:12], 90)
+            t.send("/Alice\rd")
+            t.wait("DIRECT Alice", 5)
+            t.wait("snapshot", 100)
+            # Compose first so automatic thread refresh stays paused during the check.
+            t.send("i" + marker)
+            t.wait("INSERT", 5)
+            require(bob not in members(3), "DM read changed membership")
+            print("DM read did not rejoin", file=sys.stderr)
+            t.send("\r")
+            t.wait("CLI accepted", 100)
+            t.wait("observed locally", 100)
+            t.quit()
+        require(bob in members(3), "Sender did not rejoin")
+        threads = cli(3, "dm", "list", key, "--with", bob)
+        received = [
+            m["body"] for thread in threads for m in thread["messages"]
+            if m["direction"] == "incoming"
+        ]
+        require(received.count(marker) == 1, "Expected exactly one DM")
+        public = cli(3, "message", "list", key)
+        require(all(marker not in m["content"] for m in public), "Unexpected public copy")
+        print("DM rejoin verified on recipient", file=sys.stderr)
         return
 
     if mode == "--stdin-only":
@@ -290,6 +352,7 @@ def inside(ns, d, mode):
 
 if __name__ == "__main__":
     if len(sys.argv) == 1 or sys.argv[1:] in (
+        ["--dm-rejoin"],
         ["--probe-only"],
         ["--recovery"],
         ["--stdin-only"],

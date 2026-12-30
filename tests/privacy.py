@@ -111,7 +111,7 @@ with tempfile.TemporaryDirectory() as home:
         assert not (root / "dmsend").exists()
         t.send(b"\x03")
     del os.environ["DM_READ"]
-    os.environ["STDIN_TEST"] = "1"
+    os.environ.update(STDIN_TEST="1", PRUNED_SENDER="1")
     with Session(*args, "--allow-argv", "--allow-dm-argv") as t:
         t.wait("[y/N]")
         t.send("y\r")
@@ -135,6 +135,7 @@ with tempfile.TemporaryDirectory() as home:
         t.send(b"\x03")
     assert all((root / x).exists() for x in ("messagesend", "messagereply", "dmsend"))
     (root / "dmsend").unlink()
+    del os.environ["PRUNED_SENDER"]
     os.environ["LOST_AFTER_SEND"] = "1"
     with Session(*args, "--allow-dm-argv") as t:
         t.wait("[y/N]")

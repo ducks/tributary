@@ -84,7 +84,7 @@ elif probe:
 elif a == ["room", "list"]:
     print(json.dumps([{"owner_key": key, "name": "Lab\x1b[2J"}]))
 elif a[:2] == ["identity", "whoami"]:
-    print(json.dumps({"room": key, "verifying_key": key, "nickname": "Tester"}))
+    print(json.dumps({"room": key, "verifying_key": key, "nickname": "Tester", "member_id": "ABCDEFGH"}))
 elif a[:2] == ["member", "list"]:
     if os.getenv("STDIN_TEST") or os.getenv("DM_READ"):
         print(
@@ -100,7 +100,7 @@ elif a[:2] == ["member", "list"]:
                         "nickname": "Bob",
                         "verifying_key": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
                     },
-                ]
+                ][1 if os.getenv("PRUNED_SENDER") else 0:]
             )
         )
         sys.exit(0)

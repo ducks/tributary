@@ -41,6 +41,8 @@ Both screenshots show the offline demo in WezTerm. Press `D` to simulate a dropp
 
 For an offline walkthrough, run `make demo`, press Space, type `place`, then Enter. Press **I** to see Alice's identity and missing backup reminder. Esc returns to the room. Press **m**, select Bob and press **d**. Check **DIRECT** and the carrier room before typing. Press **a** to review the simulated Builders invitation and Esc to cancel. Use **i** to write, Esc to keep a draft, **D** to simulate a disconnect and Esc to return to the room. Reopen Bob to find the private draft. Demo actions never export files or contact River. [Narrow terminal capture](tests/screens/dm-narrow.txt)
 
+If River removes your inactive membership, you can still open DMs with current members. Sending a DM can rejoin the room using your saved River credentials. Tributary never sends a separate public message to rejoin.
+
 Live threads refresh while open. **R** requests a fresh snapshot. The CLI may only have an outgoing copy on the sending device. A local observation does not verify delivery. A room switch never moves a DM draft into public chat.
 
 ## Keyboard shortcuts

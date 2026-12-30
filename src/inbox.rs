@@ -133,12 +133,8 @@ impl Room {
 impl Service<'_> {
     pub fn incoming(&self, owner: &str, me: &str) -> Result<Vec<Direct>> {
         use crate::direct::{STALE, resolve, token};
-        if self.who(owner)?.1 != me {
-            return Err(STALE);
-        }
-        let roster = self.json(&["member", "list", owner])?;
+        let roster = self.dm_roster(owner, me)?;
         let rows = roster.as_array().ok_or(BAD)?;
-        resolve(rows, me)?;
         let threads = self.json(&["dm", "list", owner, "--limit", "50"])?;
         if self.who(owner)?.1 != me {
             return Err(STALE);

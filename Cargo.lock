@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "freenet-tributary"
-version = "20261227.0.0"
+version = "20261229.0.0"
 dependencies = [
  "bs58",
  "chrono",

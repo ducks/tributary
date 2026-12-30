@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 20261229.0.0
+
+- Browse channels and direct conversations with Tab. Find members by nickname or key with M.
+- Open notifications with b to see mentions, replies, reactions and incoming DMs.
+- Support riverctl 0.2.38 and block sends when the room contract is newer than the CLI.
+- Let River rejoin inactive DM senders after verifying the local identity and recipient.
+- Redraw the terminal after reconnecting or pressing Ctrl-L.
+
 ## 20261227.0.0
 
 - First Linux archives with signed provenance, runtime inventories and a user-local installer.

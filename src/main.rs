@@ -15,7 +15,10 @@ use clap::Parser;
 use config::{Args, Theme};
 use crossterm::{
     cursor::Show,
-    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
+    event::{
+        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind,
+        KeyModifiers,
+    },
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -234,7 +237,6 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         .map_err(|_| "Cannot enter terminal")?;
     let mut term =
         Terminal::new(CrosstermBackend::new(io::stdout())).map_err(|_| "Cannot open terminal")?;
-    term.clear().map_err(|_| "Cannot clear alternate screen")?;
     let clock = Instant::now();
     let mut ctl = Controller {
         app,
@@ -250,6 +252,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
     );
     let mut ready = false;
     let mut dirty = true;
+    let mut painted_connection = None;
     loop {
         let now = clock.elapsed().as_millis() as u64;
         if !ready {
@@ -296,6 +299,14 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         }
         if dirty {
             dirty = false;
+            // SSH or a tunnel supervisor can print to the same TTY and scroll
+            // the screen behind Ratatui's back. Invalidate its cached cells
+            // on connection transitions, including retries within one frame.
+            let connection = (ctl.app.generation, ctl.app.state);
+            if painted_connection != Some(connection) {
+                term.clear().map_err(|_| "Terminal clear failed")?;
+                painted_connection = Some(connection);
+            }
             term.draw(|f| {
                 if ready {
                     desk.render(&mut ctl, f, theme);
@@ -311,6 +322,12 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         if event::poll(Duration::from_millis(80)).map_err(|_| "Terminal closed")? {
             dirty = true;
             let event = event::read().map_err(|_| "Terminal closed")?;
+            if matches!(event, Event::Key(k) if k.kind == KeyEventKind::Press
+                && k.code == KeyCode::Char('l') && k.modifiers == KeyModifiers::CONTROL)
+            {
+                painted_connection = None;
+                continue;
+            }
             if desk.panel() {
                 if desk.panel_event(&mut ctl, event, now) {
                     break;

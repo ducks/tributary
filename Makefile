@@ -17,6 +17,7 @@ pty integration recovery probe-lab: export PYTHONPATH := $(CURDIR)/target/py:$(P
 integration recovery probe-lab: export PATH := $(CURDIR)/target/lab/bin:$(PATH)
 pty: build
 	python3 tests/terminal.py
+	python3 tests/repaint.py
 	python3 tests/distribution.py
 	python3 tests/fake.py
 	python3 tests/privacy.py

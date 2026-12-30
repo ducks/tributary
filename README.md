@@ -57,7 +57,7 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 | m, d | Choose a member with j/k and open a DM, or press d on another author’s post |
 | a, v | Review an incoming invitation, or select another room to invite the recipient into. Confirm with y. |
 | I | Identity, list, backup, restore and create a private (c) or public (C) room |
-| ?, R | Help, reconnect or refresh |
+| ?, R, Ctrl-L | Help, reconnect or refresh, redraw the screen without reconnecting |
 | q, Ctrl-C | Quit with draft protection, exit immediately |
 
 **Notifications.** The `b[3]` badge means three unread items in this room. The inbox uses loaded posts and keeps read marks for this session. It shows mentions, replies to your loaded posts and individual reactions to your posts. River supplies the original post time for reactions. Times are UTC. Opening the inbox also checks incoming DMs (up to 50 per peer) and enables checks about every 30 seconds while this room is active and idle. River decrypts DMs for the check. The inbox keeps metadata only and hides private previews.

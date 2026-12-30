@@ -17,7 +17,7 @@ pub const HELP: &[&str] = &[
     "m         members   d direct to member / author",
     "I         identity, backup, restore, create",
     "a / v     review invitation / invite via DM",
-    "R         reconnect + refresh",
+    "R         reconnect    Ctrl-L redraw",
     "q         quit   •   Ctrl-C   exit now",
     "DEMO      + incoming   •   D drop + recover",
 ];

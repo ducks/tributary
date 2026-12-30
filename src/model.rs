@@ -42,6 +42,23 @@ impl Room {
             ..Default::default()
         }
     }
+    pub fn set_identity(&mut self, nick: String, key: String) -> bool {
+        let changed =
+            !key.is_empty() && !self.last_identity.is_empty() && self.last_identity != key;
+        if changed {
+            self.identity_changed = true;
+            self.inbox = crate::inbox::Inbox {
+                members: std::mem::take(&mut self.inbox.members),
+                ..Default::default()
+            };
+        }
+        if !key.is_empty() {
+            self.last_identity.clone_from(&key);
+        }
+        self.nick = nick;
+        self.me = key;
+        changed
+    }
     pub fn index(&self) -> usize {
         self.messages
             .iter()
@@ -369,20 +386,9 @@ impl App {
         }
         match e.result {
             Ok(Data::Identity(n, k)) => {
-                if !k.is_empty() {
-                    if !self.room().last_identity.is_empty() && self.room().last_identity != k {
-                        self.active().identity_changed = true;
-                        let members = std::mem::take(&mut self.active().inbox.members);
-                        self.active().inbox = crate::inbox::Inbox {
-                            members,
-                            ..Default::default()
-                        };
-                        self.mode = Mode::Normal;
-                    }
-                    self.active().last_identity = k.clone();
+                if self.active().set_identity(n, k) {
+                    self.mode = Mode::Normal;
                 }
-                self.active().nick = n;
-                self.active().me = k
             }
             Ok(Data::Members(v, ids)) => {
                 self.active().roster = v;

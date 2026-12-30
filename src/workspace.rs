@@ -22,7 +22,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 enum Reply {
-    Incoming(String, String, Result<Vec<crate::inbox::Direct>>),
+    Incoming(String, Result<crate::inbox::Index>),
     Text(Result<Report>),
     Invited(Result<()>),
     Joined(Result<(String, Vec<wire::Listing>)>, String),
@@ -53,7 +53,8 @@ enum Panel {
 pub struct Workspace {
     selection: Option<sidebar::Target>,
     jump: Option<(Route, String)>,
-    checking: bool,
+    checking: Option<usize>,
+    opening: Option<Route>,
     exports: std::collections::HashSet<(String, String)>,
     threads: HashMap<Route, App>,
     current: Option<Route>,
@@ -118,6 +119,9 @@ impl Workspace {
             .threads
             .values()
             .any(|a| a.room().pending || !a.room().draft.text.is_empty());
+        if self.opening.is_some() && self.finish_open(c, now) {
+            return true;
+        }
         if c.app.room().identity_changed
             && c.app.mode == Mode::Normal
             && !self.panel()
@@ -137,23 +141,23 @@ impl Workspace {
             let result = w.1.take().unwrap().join().expect("River worker stopped");
             self.worker = None;
             match result {
-                Reply::Incoming(owner, me, result) => {
-                    self.checking = false;
-                    if let Some(r) = c
-                        .app
-                        .rooms
-                        .iter_mut()
-                        .find(|r| r.key == owner && r.me == me)
-                    {
-                        r.inbox.refresh_at = Some(now + 30_000);
+                Reply::Incoming(owner, result) => {
+                    let index = self.checking.take().unwrap();
+                    let active = index == c.app.open;
+                    if let Some(r) = c.app.rooms.get_mut(index).filter(|r| r.key == owner) {
                         match result {
-                            Ok(rows) => {
-                                r.inbox.direct = rows;
+                            Ok(index) if !active || r.me == index.me => {
+                                if !active {
+                                    r.set_identity(index.nick, index.me);
+                                    r.roster = index.roster;
+                                }
+                                r.inbox.direct = index.direct;
                                 r.prune_read();
                                 r.inbox.status = "";
                             }
-                            Err(_) => r.inbox.status = "DM check failed",
+                            _ => r.inbox.status = "DM check failed",
                         }
+                        r.inbox.refresh_at = Some(now + 30_000);
                     }
                 }
                 Reply::Invited(result) => {
@@ -294,15 +298,23 @@ impl Workspace {
                 return true;
             }
         }
-        if self.current.is_none()
-            && !self.panel()
+        if !self.panel()
             && !c.app.demo
-            && matches!(c.app.mode, Mode::Normal | Mode::Inbox)
+            && self.opening.is_none()
+            && matches!(self.view(c).mode, Mode::Normal | Mode::Inbox)
             && c.app.state == "live"
             && !c.app.room().me.is_empty()
-            && c.app.room().inbox.refresh_at.is_none_or(|due| now >= due)
+            && let Some((index, _)) = c
+                .app
+                .rooms
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| {
+                    !r.key.is_empty() && r.inbox.refresh_at.is_none_or(|due| now >= due)
+                })
+                .min_by_key(|(i, r)| (r.inbox.refresh_at.unwrap_or(0), *i != c.app.open))
         {
-            self.check_inbox(c);
+            self.check_room(c, index);
             return true;
         }
         false
@@ -706,22 +718,36 @@ impl Workspace {
         }
         false
     }
+    fn cancel_check(&mut self, c: &mut Controller) {
+        if let Some(i) = self.checking.take() {
+            self.worker = None;
+            c.app.rooms[i].inbox.status = "";
+        }
+    }
     fn check_inbox(&mut self, c: &mut Controller) {
+        if self.checking == Some(c.app.open) {
+            return;
+        }
+        self.cancel_check(c);
+        self.check_room(c, c.app.open);
+    }
+    fn check_room(&mut self, c: &mut Controller, index: usize) {
         if c.app.demo || self.worker.is_some() {
             return;
         }
-        let r = c.app.active();
-        r.inbox.refresh_at = Some(0);
-        if r.me.is_empty() {
+        let active = index == c.app.open;
+        let r = &mut c.app.rooms[index];
+        if active && r.me.is_empty() {
             r.inbox.status = "R after identity loads";
             return;
         }
-        let (owner, me) = (r.key.clone(), r.me.clone());
+        let owner = r.key.clone();
+        let expected = active.then(|| r.me.clone());
         r.inbox.status = "Checking DMs";
-        self.checking = true;
+        self.checking = Some(index);
         self.start(c, move |s| {
-            let result = s.dm_index(&owner, &me);
-            Reply::Incoming(owner, me, result)
+            let result = s.dm_index(&owner, expected.as_deref());
+            Reply::Incoming(owner, result)
         });
     }
     fn inbox_action(&mut self, c: &mut Controller, a: Action) {
@@ -749,11 +775,7 @@ impl Workspace {
                     let Some(index) = r.roster.iter().position(|(_, k)| k == peer) else {
                         return;
                     };
-                    if self.checking {
-                        self.worker = None;
-                        self.checking = false;
-                        r.inbox.status = "";
-                    }
+                    self.cancel_check(c);
                     c.app.mode = Mode::Members;
                     c.app.overlay = index;
                     self.open(c);
@@ -799,6 +821,19 @@ impl Workspace {
         if matches!(a, Exit) {
             return true;
         }
+        if self.opening.is_some() {
+            if matches!(a, Escape | Quit) {
+                self.opening = None;
+                c.app.note.clear();
+            }
+            return false;
+        }
+        if matches!(
+            a,
+            Identity | Direct | Retry | Switch | Accept | Invite | Compose(_)
+        ) {
+            self.cancel_check(c);
+        }
         if self.navigate(c, &a, now) {
             return false;
         }
@@ -806,12 +841,6 @@ impl Workspace {
             if c.app.mode == Mode::Inbox {
                 self.inbox_action(c, a);
                 return false;
-            }
-            if self.checking && matches!(a, Identity | Direct | Retry | Switch | Focus) {
-                self.worker = None;
-                self.checking = false;
-                c.app.active().inbox.status = "";
-                c.app.active().inbox.refresh_at = Some(now + 30_000);
             }
             match a {
                 Notifications if c.app.mode == Mode::Normal && !c.app.tiny => {

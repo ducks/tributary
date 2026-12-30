@@ -49,7 +49,7 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 
 | Keys | Action |
 | --- | --- |
-| Tab / Shift-Tab, j k or arrows, Enter | Browse joined channels and the active channel’s DMs, move and open. Tab or Esc returns to chat. On narrow screens Tab opens the list full screen. |
+| Tab / Shift-Tab, j k or arrows, Enter | Browse joined channels and DMs across all joined rooms, move and open. Tab or Esc returns to chat. On narrow screens Tab opens the list full screen. |
 | g G, PgUp PgDn | Oldest loaded, follow newest, page through wrapped lines |
 | i, r, Ctrl-U | Write, reply, detach parent while editing |
 | Ctrl-N, Enter, Esc | Newline, send, leave draft in memory. Ctrl-J also works where distinct. |
@@ -63,7 +63,7 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 | ?, R, Ctrl-L | Help, reconnect or refresh, redraw the screen without reconnecting |
 | q, Ctrl-C | Quit with draft protection, exit immediately |
 
-**Notifications.** The `b[3]` badge means three unread items in this room. The inbox uses loaded posts and keeps read marks for this session. It shows mentions, replies to your loaded posts and individual reactions to your posts. River supplies the original post time for reactions. Times are UTC. The sidebar automatically checks DMs with verified members when the room goes live and about every 30 seconds while active and idle. River decrypts up to 50 messages per peer for this check. The list retains only metadata. Sent conversations appear too. Only incoming DMs count as notifications. The sidebar marks unread DMs with `!`, drafts with `*` and pending sends with `+`.
+**Notifications.** The `b[3]` badge means three unread items in this room. The inbox uses loaded posts and keeps read marks for this session. It shows mentions, replies to your loaded posts and individual reactions to your posts. River supplies the original post time for reactions. Times are UTC. The sidebar lists DMs across the current profile, newest first. Each name has its room underneath. Selecting a conversation switches to that room and checks your identity before opening it. The same person in two rooms has separate messages and drafts. Once connected, Tributary checks joined rooms one at a time and schedules another check for each room after 30 seconds. Checks can take longer while busy. River decrypts up to 50 messages per peer for this check. The list retains only metadata. Sent conversations appear too. Only incoming DMs count as notifications. The sidebar marks unread DMs with `!`, drafts with `*` and pending sends with `+`.
 
 The composer names the open destination. An asterisk marks a draft. A question mark beside an inactive room means activity is unknown. Scrolling pauses follow. The + count covers observed new messages while paused. Search, read markers, drafts and positions last only for this process. Times are UTC. All views have bounded retention.
 

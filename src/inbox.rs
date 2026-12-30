@@ -131,10 +131,22 @@ impl Room {
     }
 }
 
+pub struct Index {
+    pub me: String,
+    pub nick: String,
+    pub roster: Vec<(String, String)>,
+    pub direct: Vec<Direct>,
+}
+
 impl Service<'_> {
-    pub fn dm_index(&self, owner: &str, me: &str) -> Result<Vec<Direct>> {
+    pub fn dm_index(&self, owner: &str, expected: Option<&str>) -> Result<Index> {
         use crate::direct::{STALE, resolve, token};
-        let roster = self.dm_roster(owner, me)?;
+        let identity = self.who_record(owner)?;
+        let (nick, me) = wire::member(&identity);
+        if expected.is_some_and(|key| key != me) {
+            return Err(STALE);
+        }
+        let roster = self.checked_roster(owner, &me, &identity)?;
         let rows = roster.as_array().ok_or(BAD)?;
         let threads = self.json(&["dm", "list", owner, "--limit", "50"])?;
         if self.who(owner)?.1 != me {
@@ -172,6 +184,11 @@ impl Service<'_> {
                 }
             }
         }
-        Ok(found)
+        Ok(Index {
+            me,
+            nick,
+            roster: rows.iter().take(1024).map(wire::member).collect(),
+            direct: found,
+        })
     }
 }

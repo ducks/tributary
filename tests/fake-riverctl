@@ -163,13 +163,15 @@ elif a[:2] == ["dm", "list"] and os.getenv("INBOX_TEST"):
     threads = [{"counterparty": "BCDEFGHJ", "counterparty_nickname": "Bob",
                        "messages": [{"direction": "incoming", "timestamp_unix": 1800000000,
                                      "purge_token": "d" * 32, "body": "private marker"}]}]
-    if os.getenv("LINK_TEST"):
+    if a[2] == target:
+        threads[0]["messages"][0].update(body="other private marker", timestamp_unix=1800000001)
+    elif os.getenv("LINK_TEST"):
         threads[0]["messages"][0]["body"] = (
             "Join https://freenet.org/open#"
             "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
             + "/?invitation=" + os.environ["LINK_TEST"]
         )
-    if "--with" not in a:
+    if "--with" not in a and a[2] != target:
         threads.append({"counterparty": "CDEFGHJK", "counterparty_nickname": "Carol",
                         "messages": [{"direction": "outgoing", "timestamp_unix": 1799999999,
                                       "purge_token": "e" * 32, "body": "outgoing marker"}]})

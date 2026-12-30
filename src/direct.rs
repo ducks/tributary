@@ -185,11 +185,14 @@ fn decode(v: &Value, route: &Route, id: &str) -> Result<Vec<Msg>> {
 impl Service<'_> {
     pub(crate) fn dm_roster(&self, owner: &str, me: &str) -> Result<Value> {
         let identity = self.who_record(owner)?;
+        self.checked_roster(owner, me, &identity)
+    }
+    pub(crate) fn checked_roster(&self, owner: &str, me: &str, identity: &Value) -> Result<Value> {
         if identity["verifying_key"] != me {
             return Err(STALE);
         }
         let roster = self.json(&["member", "list", owner])?;
-        check_sender(roster.as_array().ok_or(BAD)?, me, &identity)?;
+        check_sender(roster.as_array().ok_or(BAD)?, me, identity)?;
         Ok(roster)
     }
     fn verify(&self, r: &Route) -> Result<String> {

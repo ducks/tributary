@@ -699,10 +699,15 @@ fn render_sidebar(f: &mut Frame, bar: &Sidebar, width: u16, t: Theme, compact: b
     let space = (h - 7) as usize;
     let channel_rows = channels
         .len()
-        .min((space / 2).max(space.saturating_sub(dms.len().max(1))));
+        .min((space / 2).max(space.saturating_sub((dms.len() * 2).max(1))));
     let sections = [
         ("CHANNELS", 2, channels, channel_rows),
-        ("DMs", 4 + channel_rows as u16, dms, space - channel_rows),
+        (
+            "DMs",
+            4 + channel_rows as u16,
+            dms,
+            (space - channel_rows) / 2,
+        ),
     ];
     for (title, y, items, capacity) in sections {
         let cursor = bar
@@ -756,14 +761,20 @@ fn render_sidebar(f: &mut Frame, bar: &Sidebar, width: u16, t: Theme, compact: b
                 item.marker
             };
             let label = fit(&item.name, (rail - 4) as usize);
-            row(
-                f,
-                0,
-                y + 1 + (n - start) as u16,
-                rail,
-                format!(" {mark}{flag} {label}"),
-                style,
-            );
+            let step = if item.room.is_some() { 2 } else { 1 };
+            let top = y + 1 + (n - start) as u16 * step;
+            if let Some(room) = &item.room {
+                let name = fit(room, (rail - 4) as usize);
+                row(
+                    f,
+                    0,
+                    top + 1,
+                    rail,
+                    format!("    {name}"),
+                    if cursor == Some(n) { selected } else { dim },
+                );
+            }
+            row(f, 0, top, rail, format!(" {mark}{flag} {label}"), style);
         }
     }
     row(

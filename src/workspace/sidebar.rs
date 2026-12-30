@@ -17,6 +17,7 @@ pub enum Target {
 pub struct Entry {
     pub target: Target,
     pub name: String,
+    pub room: Option<String>,
     pub marker: &'static str,
 }
 
@@ -47,6 +48,7 @@ impl Sidebar {
             .map(|(i, r)| Entry {
                 target: Target::Channel(i),
                 name: r.name.clone(),
+                room: None,
                 marker: marker(r),
             })
             .collect();
@@ -67,31 +69,39 @@ impl Workspace {
         if let Some(route) = &self.current {
             bar.active = Target::Peer(route.clone());
         }
-        let room = c.app.room();
-        if room.me.is_empty() {
-            return bar;
-        }
-        let mut activity = HashMap::new();
-        for dm in &room.inbox.direct {
-            let (time, unread) = activity.entry(&dm.peer).or_insert((i64::MIN, false));
-            *time = (*time).max(dm.at);
-            *unread |= dm.incoming
-                && !room
-                    .inbox
-                    .read
-                    .contains(&Id(dm.token.clone(), Kind::Direct(dm.peer.clone())));
-        }
-        for (k, thread) in &self.threads {
-            if k.owner == room.key && k.me == room.me && k.profile == profile(c) {
-                let time = thread.room().messages.last().map_or(i64::MIN, |m| m.at);
-                let entry = activity.entry(&k.peer).or_insert((time, false));
-                entry.0 = entry.0.max(time);
+        let mut peers = vec![];
+        for room in &c.app.rooms {
+            if room.me.is_empty() {
+                continue;
             }
-        }
-        let mut peers: Vec<_> = room
-            .roster
-            .iter()
-            .filter_map(|(name, key)| {
+            let room_name = if room.name.is_empty()
+                || c.app
+                    .rooms
+                    .iter()
+                    .any(|x| x.name == room.name && x.key != room.key)
+            {
+                format!("#{} {}", room.key.get(..5).unwrap_or("?"), room.name)
+            } else {
+                room.name.clone()
+            };
+            let mut activity = HashMap::new();
+            for dm in &room.inbox.direct {
+                let (time, unread) = activity.entry(&dm.peer).or_insert((i64::MIN, false));
+                *time = (*time).max(dm.at);
+                *unread |= dm.incoming
+                    && !room
+                        .inbox
+                        .read
+                        .contains(&Id(dm.token.clone(), Kind::Direct(dm.peer.clone())));
+            }
+            for (k, thread) in &self.threads {
+                if k.owner == room.key && k.me == room.me && k.profile == profile(c) {
+                    let time = thread.room().messages.last().map_or(i64::MIN, |m| m.at);
+                    let entry = activity.entry(&k.peer).or_insert((time, false));
+                    entry.0 = entry.0.max(time);
+                }
+            }
+            peers.extend(room.roster.iter().filter_map(|(name, key)| {
                 let &(at, unread) = activity.get(key)?;
                 let route = Route {
                     profile: profile(c).into(),
@@ -108,18 +118,59 @@ impl Workspace {
                     };
                 Some((
                     std::cmp::Reverse(at),
+                    &room.key,
                     key,
                     Entry {
+                        room: Some(room_name.clone()),
                         target: Target::Peer(route),
                         name,
                         marker: if flag.is_empty() && unread { "!" } else { flag },
                     },
                 ))
-            })
-            .collect();
-        peers.sort_by_key(|(at, key, _)| (*at, *key));
-        bar.entries.extend(peers.into_iter().map(|(_, _, row)| row));
+            }));
+        }
+        peers.sort_by_key(|(at, room, key, _)| (*at, *room, *key));
+        bar.entries
+            .extend(peers.into_iter().map(|(_, _, _, entry)| entry));
+        if self.checking.is_some() {
+            bar.status = "Checking DMs";
+        }
         bar
+    }
+
+    // Connecting clears the local key. Never reinterpret a selection under
+    // the new identity, even if its roster contains the same nickname.
+    pub(super) fn finish_open(&mut self, c: &mut Controller, now: u64) -> bool {
+        let Some(route) = &self.opening else {
+            return false;
+        };
+        let room = c.app.room();
+        if room.key == route.owner
+            && room.me.is_empty()
+            && now.saturating_sub(c.started) < 45_000
+            && c.app.retry.is_none()
+            && c.app.state != "unavailable"
+        {
+            c.app.note = "Opening DM… Esc cancels".into();
+            return false;
+        }
+        let route = self.opening.take().unwrap();
+        if room.key != route.owner
+            || room.me != route.me
+            || route.profile != profile(c)
+            || room.identity_changed
+        {
+            c.app.note = "DM identity unavailable or changed. Refresh the room.".into();
+        } else if let Some(index) = room.roster.iter().position(|(_, key)| key == &route.peer) {
+            c.app.note.clear();
+            c.app.mode = Mode::Members;
+            c.app.overlay = index;
+            self.open(c);
+            c.app.mode = Mode::Normal;
+        } else {
+            c.app.note = "DM member unavailable. Refresh the room.".into();
+        }
+        true
     }
 
     pub fn navigating(&self) -> bool {
@@ -164,12 +215,7 @@ impl Workspace {
                 if target == bar.active {
                     return true;
                 }
-                if self.checking {
-                    self.worker = None;
-                    self.checking = false;
-                    c.app.active().inbox.status = "";
-                    c.app.active().inbox.refresh_at = Some(now + 30_000);
-                }
+                self.cancel_check(c);
                 self.jump = None;
                 self.current = None;
                 match target {
@@ -179,17 +225,19 @@ impl Workspace {
                         c.act(Open, now);
                     }
                     Target::Peer(route) => {
-                        if let Some(index) = c
+                        if let Some(i) = c
                             .app
-                            .room()
-                            .roster
+                            .rooms
                             .iter()
-                            .position(|(_, key)| key == &route.peer)
+                            .position(|r| r.key == route.owner && r.me == route.me)
                         {
-                            c.app.mode = Mode::Members;
-                            c.app.overlay = index;
-                            self.open(c);
-                            c.app.mode = Mode::Normal;
+                            if i != c.app.open {
+                                c.app.highlight = i;
+                                c.app.room_focus = true;
+                                c.act(Open, now);
+                            }
+                            self.opening = Some(route);
+                            self.finish_open(c, now);
                         }
                     }
                 }

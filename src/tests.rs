@@ -282,11 +282,12 @@ fn direct_layout_and_routing() {
     }
     assert_eq!(c.app.open, 0);
     assert!(!w.view(&c).direct);
-    assert_eq!(w.sidebar(&c).entries.len(), 3);
-    for action in [Focus, Step(1), Open, Focus, Bottom, Open] {
+    assert_eq!(w.sidebar(&c).entries.len(), 4);
+    for action in [Focus, Bottom, Open] {
         w.act(&mut c, action, 3);
     }
     assert!(w.view(&c).direct);
+    assert_eq!(c.app.open, 1);
     assert_eq!(w.view(&c).room().draft.text, "DM for Bob 界");
     w.act(&mut c, Escape, 3);
     assert!(w.view(&c).room().draft.text.is_empty());

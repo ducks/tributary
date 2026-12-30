@@ -94,8 +94,27 @@ with tempfile.TemporaryDirectory() as d:
         t.wait("# LinkRoom", 4)
         assert code[:20].encode() not in t.raw
         t.quit()
-    Path(d, "link-joined").unlink()
     del os.environ["LINK_TEST"]
+    # Cold start in Lab. Both rooms have the same Bob key, nickname and DM token.
+    with Session(*args) as t:
+        t.wait("[y/N]", 3)
+        t.send("y\r")
+        t.wait("DMs  3", 8)
+        assert t.text().count("@! Bob") == 2
+        assert b"private marker" not in t.raw
+        t.send("\tgjj\r")
+        t.wait("via LinkRoom", 5)
+        t.wait("other private marker", 5)
+        t.send("iLinkRoom draft")
+        t.esc()
+        t.send("\tj\r")
+        t.wait("via Lab", 5)
+        t.wait("private marker", 5)
+        assert "other private marker" not in t.text() and "LinkRoom draft" not in t.text()
+        t.send("\tk\r")
+        t.wait("via LinkRoom", 5)
+        t.wait("LinkRoom draft", 3)
+    Path(d, "link-joined").unlink()
     del os.environ["INBOX_TEST"], os.environ["DM_READ"], os.environ["PRUNED_SENDER"]
     os.environ["NEW_CONTRACT"] = "1"
     with Session(*args, "--allow-argv") as t:

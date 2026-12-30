@@ -338,7 +338,10 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
             let a = match event {
                 Event::Key(k) if k.kind == KeyEventKind::Press => input::action(k, view.mode),
                 Event::Paste(s)
-                    if matches!(view.mode, Mode::Compose | Mode::Search | Mode::Switch) =>
+                    if matches!(
+                        view.mode,
+                        Mode::Compose | Mode::Search | Mode::Switch | Mode::MemberSearch
+                    ) =>
                 {
                     Action::Paste(s)
                 }

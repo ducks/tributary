@@ -14,7 +14,8 @@ pub const HELP: &[&str] = &[
     "/         search loaded messages",
     "n N       next / previous match",
     "@         loaded mentions    b notifications",
-    "m         members   d direct to member / author",
+    "m         members   / filter   M find member",
+    "d         direct to member / author",
     "I         identity, backup, restore, create",
     "a / v     review invitation / invite via DM",
     "R         reconnect    Ctrl-L redraw",
@@ -29,9 +30,15 @@ pub fn action(k: KeyEvent, mode: Mode) -> Action {
         Esc => Escape,
         Enter => Open,
         Char('u') if ctrl && mode == Mode::Compose => CancelReply,
-        Down if mode == Mode::Switch => Step(1),
-        Up if mode == Mode::Switch => Step(-1),
-        _ if matches!(mode, Mode::Compose | Mode::Search | Mode::Switch) => Key(k),
+        Down if matches!(mode, Mode::Switch | Mode::MemberSearch) => Step(1),
+        Up if matches!(mode, Mode::Switch | Mode::MemberSearch) => Step(-1),
+        _ if matches!(
+            mode,
+            Mode::Compose | Mode::Search | Mode::Switch | Mode::MemberSearch
+        ) =>
+        {
+            Key(k)
+        }
         Tab | BackTab => Focus,
         Char('j') | Down => Step(1),
         Char('k') | Up => Step(-1),
@@ -53,6 +60,7 @@ pub fn action(k: KeyEvent, mode: Mode) -> Action {
         Char('a') => Accept,
         Char('v') => Invite,
         Char('m') => Members,
+        Char('M') => FindMember,
         Char('?') => Help,
         Char('q') => Quit,
         Char('R') => Retry,

@@ -125,6 +125,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         Mode::Search => "SEARCH",
         Mode::Switch => "ROOMS",
         Mode::Quit => "QUIT",
+        Mode::Members | Mode::MemberSearch => "MEMBERS",
         _ if a.room_focus => "ROOMS",
         _ => "NORMAL",
     };
@@ -240,6 +241,14 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
     }
     let status = if a.mode == Mode::Quit {
         "Discard unsent work? q confirm / Esc back".into()
+    } else if a.mode == Mode::MemberSearch {
+        if a.note.is_empty() {
+            " Up/Down move  Enter select  Esc cancel".into()
+        } else {
+            format!(" {}  Esc cancel", a.note)
+        }
+    } else if a.mode == Mode::Members && a.note.is_empty() && !a.outdated {
+        " / search  j/k select  d direct  Esc close".into()
     } else if a.outdated {
         if w < 64 {
             "Read only • update riverctl and restart"
@@ -294,9 +303,10 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
         status
     };
     row(f, 0, h - 1, w, status, bold.fg(t.footer));
-    let search = matches!(a.mode, Mode::Search | Mode::Switch);
+    let search = matches!(a.mode, Mode::Search | Mode::Switch | Mode::MemberSearch);
     let ed = if search { &a.input } else { &r.draft };
     let prefix = match a.mode {
+        Mode::MemberSearch => " Find member > ".into(),
         Mode::Search => "/ loaded: ".into(),
         Mode::Switch => "Room: ".into(),
         _ if a.direct => format!(" DM {} > ", short(&r.roster[1].1)),
@@ -460,20 +470,43 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
                 })
                 .collect(),
         ),
-        Mode::Members => (
-            "Members   d direct",
-            r.roster
-                .iter()
-                .enumerate()
-                .map(|(i, (n, k))| {
-                    format!(
-                        "{} {}  {k}",
-                        if i == a.overlay { ">" } else { " " },
-                        fit(n, 14).trim()
-                    )
+        Mode::Members | Mode::MemberSearch => {
+            let filtering = a.mode == Mode::MemberSearch;
+            let indexes = if filtering {
+                a.matching_members()
+            } else {
+                (0..r.roster.len()).collect()
+            };
+            let selected = if filtering {
+                indexes.get(a.member_cursor).copied()
+            } else {
+                Some(a.overlay)
+            };
+            let title = if filtering {
+                "Find member"
+            } else {
+                "Members  / search  d direct"
+            };
+            let mut rows: Vec<_> = indexes
+                .into_iter()
+                .map(|i| {
+                    let (name, key) = &r.roster[i];
+                    let mark = if Some(i) == selected { ">" } else { " " };
+                    format!("{mark} {}  {key}", fit(name, 14).trim())
                 })
-                .collect(),
-        ),
+                .collect();
+            if rows.is_empty() {
+                rows.push(
+                    if r.roster.is_empty() {
+                        "No members loaded"
+                    } else {
+                        "No matching members"
+                    }
+                    .into(),
+                );
+            }
+            (title, rows)
+        }
         Mode::Switch => (
             "Open room",
             a.filtered()
@@ -509,9 +542,14 @@ pub fn render(f: &mut Frame, a: &App, t: Theme) {
     };
     let rect = Rect::new(side, 1, width, end - 1);
     f.render_widget(Clear, rect);
-    row(f, side, 1, width, format!(" {title}    Esc close"), accent);
+    let close = if a.mode == Mode::MemberSearch {
+        "Esc cancel"
+    } else {
+        "Esc close"
+    };
+    row(f, side, 1, width, format!(" {title}    {close}"), accent);
     let max = end as usize - 2;
-    let skip = if matches!(a.mode, Mode::Switch | Mode::Members) {
+    let skip = if matches!(a.mode, Mode::Switch | Mode::Members | Mode::MemberSearch) {
         items
             .iter()
             .position(|l| l.starts_with('>'))

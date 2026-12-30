@@ -10,13 +10,13 @@
                   │ /         search loaded messages
                   │ n N       next / previous match
                   │ @         loaded mentions    b notifications
-                  │ m         members   d direct to member / author
+                  │ m         members   / filter   M find member
+                  │ d         direct to member / author
                   │ I         identity, backup, restore, create
                   │ a / v     review invitation / invite via DM
                   │ R         reconnect    Ctrl-L redraw
                   │ q         quit   •   Ctrl-C   exit now
                   │ DEMO      + incoming   •   D drop + recover
-                  │
                   │
                   │ ^U detach | Sven: @Ada can you try a reply from the terminal
                   │ Builders > Čau!

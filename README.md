@@ -54,7 +54,8 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 | Home End, Ctrl-Left Ctrl-Right | Draft edges and word movement |
 | /, n N, @ | Search loaded messages, traverse matches, find structured mentions of your room key |
 | b | Open notifications for the current room. Use j/k to select, Enter to jump, A to mark all read, R to refresh DMs and Esc to return. |
-| m, d | Choose a member with j/k and open a DM, or press d on another author’s post |
+| m, /, M | Press m then / or use M to search members. Names ignore case. Key fragments match case exactly. Use the arrows and Enter to select, or Esc to cancel. |
+| d | Open a DM with the selected member or the author of a post |
 | a, v | Review an incoming invitation, or select another room to invite the recipient into. Confirm with y. |
 | I | Identity, list, backup, restore and create a private (c) or public (C) room |
 | ?, R, Ctrl-L | Help, reconnect or refresh, redraw the screen without reconnecting |

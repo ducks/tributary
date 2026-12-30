@@ -361,3 +361,41 @@ fn inbox_replay_navigation_and_read_state() {
     let other = &c.app.rooms[1];
     assert_eq!(other.unread_count(&other.notifications()), 1);
 }
+
+#[test]
+fn search_members_by_name_or_key() {
+    use Action::*;
+    let mut app = App::demo();
+    app.active().draft.insert("still here");
+    app.reduce(Members);
+    let before = app.overlay;
+    app.reduce(Search);
+    app.reduce(Paste("LiN".into()));
+    assert_eq!(app.matching_members(), [1, 3]);
+    app.reduce(Step(1));
+    screen(&app, "member-search", 80, 16);
+    app.reduce(Open);
+    assert!(app.mode == Mode::Members);
+    assert_eq!(app.overlay, 3);
+    assert_ne!(before, app.overlay);
+    app.reduce(Search);
+    app.reduce(Paste("missing user".into()));
+    app.reduce(Open);
+    assert!(app.mode == Mode::MemberSearch);
+    screen(&app, "member-empty", 44, 10);
+    app.reduce(Escape);
+    assert!(app.mode == Mode::Members);
+    assert_eq!(app.overlay, 3);
+    app.reduce(Search);
+    app.reduce(Paste("ELIŠ".into()));
+    assert_eq!(app.matching_members(), [4]);
+    app.reduce(Escape);
+    app.reduce(Escape);
+    app.reduce(FindMember);
+    let fragment = app.room().roster[2].1[4..18].to_owned();
+    app.reduce(Paste(fragment));
+    assert_eq!(app.matching_members(), [2]);
+    app.reduce(Open);
+    assert_eq!(app.overlay, 2);
+    assert_eq!(app.room().draft.text, "still here");
+}

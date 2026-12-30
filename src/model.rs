@@ -182,6 +182,7 @@ pub enum Mode {
     Inbox,
     Help,
     Members,
+    MemberSearch,
     Inspect,
     Quit,
 }
@@ -207,6 +208,7 @@ pub enum Action {
     Next(bool),
     Mentions,
     Members,
+    FindMember,
     Help,
     Escape,
     Quit,
@@ -247,6 +249,7 @@ pub struct App {
     pub overlap: Option<u64>,
     pub bad: usize,
     pub overlay: usize,
+    pub member_cursor: usize,
     pub page: usize,
     pub serial: u64,
     pub gap: bool,
@@ -258,6 +261,65 @@ impl App {
     }
     pub fn active(&mut self) -> &mut Room {
         &mut self.rooms[self.open]
+    }
+    pub fn matching_members(&self) -> Vec<usize> {
+        let text = self.input.text.trim();
+        let query = text.to_lowercase();
+        let mut names = Vec::new();
+        let mut keys = Vec::new();
+        for (i, (name, key)) in self.room().roster.iter().enumerate() {
+            if text.is_empty() || name.to_lowercase().contains(&query) {
+                names.push(i);
+            } else if key.contains(text) {
+                keys.push(i);
+            }
+        }
+        names.extend(keys);
+        names
+    }
+
+    fn start_member_search(&mut self) {
+        self.mode = Mode::MemberSearch;
+        self.input = Editor::default();
+        self.member_cursor = self.overlay;
+        self.note.clear();
+    }
+
+    fn search_members(&mut self, action: Action) {
+        use Action::*;
+        let previous = self.input.rev;
+        let ok = match action {
+            Key(k) => self.input.key(k),
+            Paste(s) => self.input.insert(&s),
+            Step(delta) => {
+                self.member_cursor = self
+                    .member_cursor
+                    .saturating_add_signed(delta)
+                    .min(self.matching_members().len().saturating_sub(1));
+                true
+            }
+            Open | Escape => {
+                if matches!(action, Open) {
+                    let matches = self.matching_members();
+                    let Some(&index) = matches.get(self.member_cursor) else {
+                        return;
+                    };
+                    self.overlay = index;
+                }
+                self.input = Editor::default();
+                self.mode = Mode::Members;
+                true
+            }
+            _ => return,
+        };
+        if self.input.rev != previous {
+            self.member_cursor = 0;
+        }
+        if !ok {
+            self.note = "16 KiB search limit".into()
+        } else {
+            self.note.clear()
+        }
     }
     pub fn filtered(&self) -> Vec<usize> {
         self.rooms
@@ -324,6 +386,9 @@ impl App {
             }
             Ok(Data::Members(v, ids)) => {
                 self.active().roster = v;
+                if self.mode == Mode::MemberSearch {
+                    self.member_cursor = 0;
+                }
                 self.active().inbox.members = ids;
             }
             Ok(Data::Event(c)) => {
@@ -363,6 +428,14 @@ impl App {
         use Action::*;
         if matches!(a, Exit) {
             return Effect::Exit;
+        }
+        if self.mode == Mode::MemberSearch {
+            self.search_members(a);
+            return Effect::None;
+        }
+        if self.mode == Mode::Members && matches!(a, Search | FindMember) {
+            self.start_member_search();
+            return Effect::None;
         }
         if matches!(a, Escape) {
             if self.mode == Mode::Switch {
@@ -570,14 +643,18 @@ impl App {
                 }
                 .into();
             }
-            Members => {
+            Members | FindMember => {
                 self.overlay = self
                     .room()
                     .roster
                     .iter()
                     .position(|(_, k)| *k != self.room().me)
                     .unwrap_or(0);
-                self.mode = Mode::Members
+                if matches!(action, FindMember) {
+                    self.start_member_search();
+                } else {
+                    self.mode = Mode::Members
+                }
             }
             Help => self.mode = Mode::Help,
             Retry => return Effect::Connect,

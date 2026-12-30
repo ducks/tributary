@@ -859,7 +859,8 @@ impl Workspace {
                     return false;
                 }
                 Drop if app.demo => self.next = now + 1200,
-                Focus | Members | Compose(true) | Open | Identity | Direct | Mentions => {
+                Focus | Members | FindMember | Compose(true) | Open | Identity | Direct
+                | Mentions => {
                     return false;
                 }
                 _ => (),

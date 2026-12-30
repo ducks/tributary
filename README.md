@@ -41,29 +41,35 @@ Both screenshots show the offline demo in WezTerm. Press `D` to simulate a dropp
 
 For an offline walkthrough, run `make demo`, press Space, type `place`, then Enter. Press **I** to see Alice's identity and missing backup reminder. Esc returns to the room. Press **m**, select Bob and press **d**. Check **DIRECT** and the carrier room before typing. Press **a** to review the simulated Builders invitation and Esc to cancel. Use **i** to write, Esc to keep a draft, **D** to simulate a disconnect and Esc to return to the room. Reopen Bob to find the private draft. Demo actions never export files or contact River. [Narrow terminal capture](tests/screens/dm-narrow.txt)
 
+If River removes your inactive membership, you can still open DMs with current members. Sending a DM can rejoin the room using your saved River credentials. Tributary never sends a separate public message to rejoin.
+
 Live threads refresh while open. **R** requests a fresh snapshot. The CLI may only have an outgoing copy on the sending device. A local observation does not verify delivery. A room switch never moves a DM draft into public chat.
 
 ## Keyboard shortcuts
 
 | Keys | Action |
 | --- | --- |
-| Tab / Shift-Tab, j k or arrows, Enter | Change focus, highlight, open a room or inspect a post. Narrow screens use the room switcher. |
+| Tab / Shift-Tab, j k or arrows, Enter | Browse joined channels and the active channel’s DMs, move and open. Tab or Esc returns to chat. On narrow screens Tab opens the list full screen. |
 | g G, PgUp PgDn | Oldest loaded, follow newest, page through wrapped lines |
 | i, r, Ctrl-U | Write, reply, detach parent while editing |
 | Ctrl-N, Enter, Esc | Newline, send, leave draft in memory. Ctrl-J also works where distinct. |
 | Home End, Ctrl-Left Ctrl-Right | Draft edges and word movement |
 | /, n N, @ | Search loaded messages, traverse matches, find structured mentions of your room key |
-| m, d | Choose a member with j/k and open a DM, or press d on another author’s post |
+| b | Open notifications for the current room. Use j/k to select, Enter to jump, A to mark all read, R to refresh DMs and Esc to return. |
+| m, /, M | Press m then / or use M to search members. Names ignore case. Key fragments match case exactly. Use the arrows and Enter to select, or Esc to cancel. |
+| d | Open a DM with the selected member or the author of a post |
 | a, v | Review an incoming invitation, or select another room to invite the recipient into. Confirm with y. |
 | I | Identity, list, backup, restore and create a private (c) or public (C) room |
-| ?, R | Help, reconnect or refresh |
+| ?, R, Ctrl-L | Help, reconnect or refresh, redraw the screen without reconnecting |
 | q, Ctrl-C | Quit with draft protection, exit immediately |
+
+**Notifications.** The `b[3]` badge means three unread items in this room. The inbox uses loaded posts and keeps read marks for this session. It shows mentions, replies to your loaded posts and individual reactions to your posts. River supplies the original post time for reactions. Times are UTC. The sidebar automatically checks DMs with verified members when the room goes live and about every 30 seconds while active and idle. River decrypts up to 50 messages per peer for this check. The list retains only metadata. Sent conversations appear too. Only incoming DMs count as notifications. The sidebar marks unread DMs with `!`, drafts with `*` and pending sends with `+`.
 
 The composer names the open destination. An asterisk marks a draft. A question mark beside an inactive room means activity is unknown. Scrolling pauses follow. The + count covers observed new messages while paused. Search, read markers, drafts and positions last only for this process. Times are UTC. All views have bounded retention.
 
 ## Connect deliberately
 
-Use the tested riverctl 0.2.37 and a running Freenet node. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. For a raw invitation use a trusted client with private entry. The tested CLI takes the code on its command line. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
+Use riverctl 0.2.38 and a running Freenet node. Tributary also accepts 0.2.37 for compatible networks. If River reports a newer room contract, Tributary keeps chat readable and blocks sends. Update riverctl and restart Tributary. The argv flags cannot override contract compatibility. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. For a raw invitation use a trusted client with private entry. The tested CLI takes the code on its command line. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
 
     tributary --doctor
     tributary --doctor --probe

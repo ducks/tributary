@@ -16,6 +16,8 @@ with tempfile.TemporaryDirectory() as d:
         "ws://localhost:9999/test",
     ]
     sp.run([binary, *args, "--doctor"], check=True)
+    result = sp.check_output([binary, *args, "--doctor"], env=dict(os.environ, FAKE_VERSION="0.2.38"))
+    assert b"riverctl 0.2.38" in result
     assert not list(Path(d).iterdir())
     with tempfile.TemporaryDirectory() as scratch:
         env = dict(os.environ, TMPDIR=scratch)
@@ -40,6 +42,40 @@ with tempfile.TemporaryDirectory() as d:
         assert not Path(d, "sent").exists()
         t.send(b"\x03")
         assert t.p.wait(timeout=3) == 0
+    os.environ.update(INBOX_TEST="1", DM_READ="1", PRUNED_SENDER="1")
+    with Session(*args) as t:
+        t.wait("[y/N]")
+        t.send("y\r")
+        t.wait("@! Bob", 6)
+        t.wait("@  Carol")
+        t.wait("b[2]")
+        assert b"outgoing marker" not in t.raw
+        t.send("b")
+        t.wait("Bob reacted", 4)
+        t.wait("Bob sent a DM", 5)
+        assert "private marker" not in t.text() and b"private marker" not in t.raw
+        t.send("g\r")
+        t.wait("DIRECT", 4)
+        t.wait("private marker", 5)
+        t.esc()
+        t.wait("b[1]", 3)
+        t.send("bA")
+        t.wait("0 unread", 3)
+        t.esc()
+        t.quit()
+    del os.environ["INBOX_TEST"], os.environ["DM_READ"], os.environ["PRUNED_SENDER"]
+    os.environ["NEW_CONTRACT"] = "1"
+    with Session(*args, "--allow-argv") as t:
+        t.wait("[y/N]")
+        t.send("y\r")
+        t.wait("update riverctl", 5)
+        t.send("iunsent draft\r")
+        t.pump(0.6)
+        assert "unsent draft" in t.text() and b"SECRET" not in t.raw
+        assert not Path(d, "sent").exists()
+        t.send(b"\x03")
+        assert t.p.wait(timeout=3) == 0
+    del os.environ["NEW_CONTRACT"]
     Path(d, "count").unlink(missing_ok=True)
     with Session(*args, "--allow-argv") as t:
         t.wait("[y/N]")

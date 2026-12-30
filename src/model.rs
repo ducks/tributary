@@ -22,6 +22,7 @@ pub struct Room {
     last_identity: String,
     pub identity_changed: bool,
     pub nick: String,
+    pub inbox: crate::inbox::Inbox,
     pub roster: Vec<(String, String)>,
     pub pending: bool,
     attempt: u64,
@@ -76,9 +77,10 @@ impl Room {
                     self.deleted.pop_front();
                 }
             }
-            Change::React(id, s) => {
+            Change::React(id, s, reactors) => {
                 if let Some(m) = self.messages.iter_mut().find(|m| m.id == id) {
                     m.reactions = s;
+                    m.reactors = reactors;
                     self.versions.insert(id, self.clock);
                 }
             }
@@ -177,12 +179,16 @@ pub enum Mode {
     Compose,
     Search,
     Switch,
+    Inbox,
     Help,
     Members,
+    MemberSearch,
     Inspect,
     Quit,
 }
 pub enum Action {
+    Notifications,
+    MarkAll,
     Identity,
     Direct,
     Accept,
@@ -202,6 +208,7 @@ pub enum Action {
     Next(bool),
     Mentions,
     Members,
+    FindMember,
     Help,
     Escape,
     Quit,
@@ -230,6 +237,7 @@ pub struct App {
     pub input: Editor,
     pub demo: bool,
     pub allow: bool,
+    pub outdated: bool,
     pub protected: [bool; 2],
     pub tiny: bool,
     pub private_drafts: bool,
@@ -241,6 +249,7 @@ pub struct App {
     pub overlap: Option<u64>,
     pub bad: usize,
     pub overlay: usize,
+    pub member_cursor: usize,
     pub page: usize,
     pub serial: u64,
     pub gap: bool,
@@ -252,6 +261,65 @@ impl App {
     }
     pub fn active(&mut self) -> &mut Room {
         &mut self.rooms[self.open]
+    }
+    pub fn matching_members(&self) -> Vec<usize> {
+        let text = self.input.text.trim();
+        let query = text.to_lowercase();
+        let mut names = Vec::new();
+        let mut keys = Vec::new();
+        for (i, (name, key)) in self.room().roster.iter().enumerate() {
+            if text.is_empty() || name.to_lowercase().contains(&query) {
+                names.push(i);
+            } else if key.contains(text) {
+                keys.push(i);
+            }
+        }
+        names.extend(keys);
+        names
+    }
+
+    fn start_member_search(&mut self) {
+        self.mode = Mode::MemberSearch;
+        self.input = Editor::default();
+        self.member_cursor = self.overlay;
+        self.note.clear();
+    }
+
+    fn search_members(&mut self, action: Action) {
+        use Action::*;
+        let previous = self.input.rev;
+        let ok = match action {
+            Key(k) => self.input.key(k),
+            Paste(s) => self.input.insert(&s),
+            Step(delta) => {
+                self.member_cursor = self
+                    .member_cursor
+                    .saturating_add_signed(delta)
+                    .min(self.matching_members().len().saturating_sub(1));
+                true
+            }
+            Open | Escape => {
+                if matches!(action, Open) {
+                    let matches = self.matching_members();
+                    let Some(&index) = matches.get(self.member_cursor) else {
+                        return;
+                    };
+                    self.overlay = index;
+                }
+                self.input = Editor::default();
+                self.mode = Mode::Members;
+                true
+            }
+            _ => return,
+        };
+        if self.input.rev != previous {
+            self.member_cursor = 0;
+        }
+        if !ok {
+            self.note = "16 KiB search limit".into()
+        } else {
+            self.note.clear()
+        }
     }
     pub fn filtered(&self) -> Vec<usize> {
         self.rooms
@@ -304,13 +372,25 @@ impl App {
                 if !k.is_empty() {
                     if !self.room().last_identity.is_empty() && self.room().last_identity != k {
                         self.active().identity_changed = true;
+                        let members = std::mem::take(&mut self.active().inbox.members);
+                        self.active().inbox = crate::inbox::Inbox {
+                            members,
+                            ..Default::default()
+                        };
+                        self.mode = Mode::Normal;
                     }
                     self.active().last_identity = k.clone();
                 }
                 self.active().nick = n;
                 self.active().me = k
             }
-            Ok(Data::Members(v)) => self.active().roster = v,
+            Ok(Data::Members(v, ids)) => {
+                self.active().roster = v;
+                if self.mode == Mode::MemberSearch {
+                    self.member_cursor = 0;
+                }
+                self.active().inbox.members = ids;
+            }
             Ok(Data::Event(c)) => {
                 self.active().apply(c, None);
                 if self.state != "stale" {
@@ -348,6 +428,14 @@ impl App {
         use Action::*;
         if matches!(a, Exit) {
             return Effect::Exit;
+        }
+        if self.mode == Mode::MemberSearch {
+            self.search_members(a);
+            return Effect::None;
+        }
+        if self.mode == Mode::Members && matches!(a, Search | FindMember) {
+            self.start_member_search();
+            return Effect::None;
         }
         if matches!(a, Escape) {
             if self.mode == Mode::Switch {
@@ -395,6 +483,9 @@ impl App {
                 }
                 Open if compose => {
                     if self.tiny {
+                        return Effect::None;
+                    }
+                    if self.outdated {
                         return Effect::None;
                     }
                     let protected = self.protected[usize::from(self.room().reply.is_some())];
@@ -552,14 +643,18 @@ impl App {
                 }
                 .into();
             }
-            Members => {
+            Members | FindMember => {
                 self.overlay = self
                     .room()
                     .roster
                     .iter()
                     .position(|(_, k)| *k != self.room().me)
                     .unwrap_or(0);
-                self.mode = Mode::Members
+                if matches!(action, FindMember) {
+                    self.start_member_search();
+                } else {
+                    self.mode = Mode::Members
+                }
             }
             Help => self.mode = Mode::Help,
             Retry => return Effect::Connect,

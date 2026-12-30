@@ -3,6 +3,7 @@ mod demo;
 mod direct;
 mod editor;
 mod identity;
+mod inbox;
 mod input;
 mod model;
 mod service;
@@ -14,7 +15,10 @@ use clap::Parser;
 use config::{Args, Theme};
 use crossterm::{
     cursor::Show,
-    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyEventKind},
+    event::{
+        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind,
+        KeyModifiers,
+    },
     execute,
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -100,6 +104,10 @@ impl Controller {
         for e in self.pool.poll() {
             dirty = true;
             self.app.receive(e, now, fastrand::u64(..))
+        }
+        if !self.app.outdated && self.pool.outdated() {
+            self.app.outdated = true;
+            dirty = true;
         }
         if self.app.retry.is_some_and(|t| now >= t) {
             dirty = true;
@@ -229,7 +237,6 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         .map_err(|_| "Cannot enter terminal")?;
     let mut term =
         Terminal::new(CrosstermBackend::new(io::stdout())).map_err(|_| "Cannot open terminal")?;
-    term.clear().map_err(|_| "Cannot clear alternate screen")?;
     let clock = Instant::now();
     let mut ctl = Controller {
         app,
@@ -245,6 +252,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
     );
     let mut ready = false;
     let mut dirty = true;
+    let mut painted_connection = None;
     loop {
         let now = clock.elapsed().as_millis() as u64;
         if !ready {
@@ -263,7 +271,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
                     Err(Failure::Timeout) => {
                         return Err("Room list timed out. Check the node URL.".into());
                     }
-                    _ => return Err("Room list failed. Check riverctl 0.2.37 and profile.".into()),
+                    _ => return Err("Room list failed. Check riverctl and profile.".into()),
                 }
             }
             if !ctl.app.rooms.is_empty() {
@@ -291,6 +299,14 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         }
         if dirty {
             dirty = false;
+            // SSH or a tunnel supervisor can print to the same TTY and scroll
+            // the screen behind Ratatui's back. Invalidate its cached cells
+            // on connection transitions, including retries within one frame.
+            let connection = (ctl.app.generation, ctl.app.state);
+            if painted_connection != Some(connection) {
+                term.clear().map_err(|_| "Terminal clear failed")?;
+                painted_connection = Some(connection);
+            }
             term.draw(|f| {
                 if ready {
                     desk.render(&mut ctl, f, theme);
@@ -306,6 +322,12 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         if event::poll(Duration::from_millis(80)).map_err(|_| "Terminal closed")? {
             dirty = true;
             let event = event::read().map_err(|_| "Terminal closed")?;
+            if matches!(event, Event::Key(k) if k.kind == KeyEventKind::Press
+                && k.code == KeyCode::Char('l') && k.modifiers == KeyModifiers::CONTROL)
+            {
+                painted_connection = None;
+                continue;
+            }
             if desk.panel() {
                 if desk.panel_event(&mut ctl, event, now) {
                     break;
@@ -316,7 +338,10 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
             let a = match event {
                 Event::Key(k) if k.kind == KeyEventKind::Press => input::action(k, view.mode),
                 Event::Paste(s)
-                    if matches!(view.mode, Mode::Compose | Mode::Search | Mode::Switch) =>
+                    if matches!(
+                        view.mode,
+                        Mode::Compose | Mode::Search | Mode::Switch | Mode::MemberSearch
+                    ) =>
                 {
                     Action::Paste(s)
                 }
@@ -326,6 +351,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
                 && ready
                 && view.mode == Mode::Normal
                 && !view.room_focus
+                && !desk.navigating()
             {
                 ui::page(
                     view,
@@ -368,7 +394,7 @@ fn start() -> Result<(), String> {
     }
     if std::env::args_os().len() == 1 && io::stdin().is_terminal() && io::stdout().is_terminal() {
         println!(
-            "Tributary   •   River in your terminal\n\n  Enter   Explore the offline demo with Alice and Bob\n  l       Live River using riverctl 0.2.37 and a running Freenet node\n  q       Quit\n\nIn chat, Space finds a room, m opens members and ? shows keys.\nSetup and recovery   https://tributary.getmoist.dev/"
+            "Tributary   •   River in your terminal\n\n  Enter   Explore the offline demo with Alice and Bob\n  l       Live River using riverctl 0.2.38 and a running Freenet node\n  q       Quit\n\nIn chat, Space finds a room, m opens members and ? shows keys.\nSetup and recovery   https://tributary.getmoist.dev/"
         );
         print!("Choose [demo/l/q] ");
         io::stdout().flush().map_err(|_| "stdout closed")?;
@@ -397,12 +423,12 @@ fn start() -> Result<(), String> {
             editor::label(&c.dir),
             editor::label(&c.url)
         );
-        c.check()?;
+        let version = c.check()?;
         if args.probe {
             c.probe()?;
-            println!("riverctl 0.2.37 • WebSocket connected • room access untested");
+            println!("riverctl {version} • WebSocket connected • room access untested");
         } else {
-            println!("riverctl 0.2.37 • offline check • add --probe to test the node");
+            println!("riverctl {version} • offline check • add --probe to test the node");
         }
         return Ok(());
     }

@@ -1,4 +1,5 @@
 //! Foreground identity and DM operations share one bounded, cancelable worker.
+pub mod sidebar;
 use crate::{
     Controller,
     config::Theme,
@@ -21,6 +22,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 enum Reply {
+    Incoming(String, String, Result<Vec<crate::inbox::Direct>>),
     Text(Result<Report>),
     Invited(Result<()>),
     Joined(Result<(String, Vec<wire::Listing>)>, String),
@@ -49,6 +51,9 @@ enum Panel {
 }
 #[derive(Default)]
 pub struct Workspace {
+    selection: Option<sidebar::Target>,
+    jump: Option<(Route, String)>,
+    checking: bool,
     exports: std::collections::HashSet<(String, String)>,
     threads: HashMap<Route, App>,
     current: Option<Route>,
@@ -132,6 +137,25 @@ impl Workspace {
             let result = w.1.take().unwrap().join().expect("River worker stopped");
             self.worker = None;
             match result {
+                Reply::Incoming(owner, me, result) => {
+                    self.checking = false;
+                    if let Some(r) = c
+                        .app
+                        .rooms
+                        .iter_mut()
+                        .find(|r| r.key == owner && r.me == me)
+                    {
+                        r.inbox.refresh_at = Some(now + 30_000);
+                        match result {
+                            Ok(rows) => {
+                                r.inbox.direct = rows;
+                                r.prune_read();
+                                r.inbox.status = "";
+                            }
+                            Err(_) => r.inbox.status = "DM check failed",
+                        }
+                    }
+                }
                 Reply::Invited(result) => {
                     self.panel = Panel::Closed;
                     let k = self.current.as_ref().unwrap();
@@ -196,8 +220,37 @@ impl Workspace {
                     let a = self.threads.get_mut(&k).unwrap();
                     match result {
                         Ok(rows) => {
+                            let visible = self.current.as_ref() == Some(&k)
+                                && c.app.room().key == k.owner
+                                && c.app.room().me == k.me
+                                && self.panel == Panel::Closed;
                             for m in rows {
+                                if visible && m.author == k.peer {
+                                    c.app.active().inbox.read.insert(crate::inbox::Id(
+                                        m.id.clone(),
+                                        crate::inbox::Kind::Direct(k.peer.clone()),
+                                    ));
+                                }
                                 a.active().apply(Change::Post(m), None)
+                            }
+                            if self.jump.as_ref().is_some_and(|(route, _)| route == &k) {
+                                let (_, token) = self.jump.take().unwrap();
+                                if let Some(i) = a
+                                    .room()
+                                    .messages
+                                    .iter()
+                                    .position(|m| m.id == token && m.author == k.peer)
+                                {
+                                    a.active().pick(i, false);
+                                    if c.app.room().key == k.owner && c.app.room().me == k.me {
+                                        c.app.active().inbox.read.insert(crate::inbox::Id(
+                                            token,
+                                            crate::inbox::Kind::Direct(k.peer.clone()),
+                                        ));
+                                    }
+                                } else {
+                                    a.note = "Message no longer available".into();
+                                }
                             }
                             a.state = "snapshot";
                             a.allow = self.allowed || self.protected;
@@ -240,6 +293,17 @@ impl Workspace {
                 self.refresh(c, false);
                 return true;
             }
+        }
+        if self.current.is_none()
+            && !self.panel()
+            && !c.app.demo
+            && matches!(c.app.mode, Mode::Normal | Mode::Inbox)
+            && c.app.state == "live"
+            && !c.app.room().me.is_empty()
+            && c.app.room().inbox.refresh_at.is_none_or(|due| now >= due)
+        {
+            self.check_inbox(c);
+            return true;
         }
         false
     }
@@ -316,7 +380,9 @@ impl Workspace {
         let area = f.area();
         let tiny = area.width < 44 || area.height < 10;
         let a = if let Some(k) = &self.current {
-            self.threads.get_mut(k).unwrap()
+            let thread = self.threads.get_mut(k).unwrap();
+            thread.outdated = c.app.outdated;
+            thread
         } else {
             &mut c.app
         };
@@ -324,7 +390,7 @@ impl Workspace {
         a.narrow = area.width < 72;
         a.page = area.height.saturating_sub(5).max(1) as usize;
         if !self.panel() || tiny {
-            crate::ui::render(f, self.view(c), t);
+            crate::ui::render(f, self.view(c), t, &self.sidebar(c));
             return;
         }
         let r = c.app.room();
@@ -632,13 +698,126 @@ impl Workspace {
         }
         false
     }
+    fn check_inbox(&mut self, c: &mut Controller) {
+        if c.app.demo || self.worker.is_some() {
+            return;
+        }
+        let r = c.app.active();
+        r.inbox.refresh_at = Some(0);
+        if r.me.is_empty() {
+            r.inbox.status = "R after identity loads";
+            return;
+        }
+        let (owner, me) = (r.key.clone(), r.me.clone());
+        r.inbox.status = "Checking DMs";
+        self.checking = true;
+        self.start(c, move |s| {
+            let result = s.dm_index(&owner, &me);
+            Reply::Incoming(owner, me, result)
+        });
+    }
+    fn inbox_action(&mut self, c: &mut Controller, a: Action) {
+        use crate::inbox::Kind;
+        use Action::*;
+        if matches!(a, Retry) {
+            self.check_inbox(c);
+            return;
+        }
+        let r = c.app.active();
+        let items = r.notifications();
+        let i = r.cursor(&items);
+        let at = match a {
+            Escape | Quit | Notifications | Focus => {
+                c.app.mode = Mode::Normal;
+                return;
+            }
+            MarkAll => {
+                r.inbox.read = items.into_iter().map(|item| item.id).collect();
+                return;
+            }
+            Open => {
+                let Some(item) = items.get(i) else { return };
+                if let Kind::Direct(peer) = &item.id.1 {
+                    let Some(index) = r.roster.iter().position(|(_, k)| k == peer) else {
+                        return;
+                    };
+                    if self.checking {
+                        self.worker = None;
+                        self.checking = false;
+                        r.inbox.status = "";
+                    }
+                    c.app.mode = Mode::Members;
+                    c.app.overlay = index;
+                    self.open(c);
+                    c.app.mode = Mode::Normal;
+                    let Some(route) = self.current.clone() else {
+                        return;
+                    };
+                    let thread = self.threads.get_mut(&route).unwrap();
+                    if let Some(i) = thread
+                        .room()
+                        .messages
+                        .iter()
+                        .position(|m| m.id == item.id.0 && m.author == route.peer)
+                    {
+                        thread.active().pick(i, false)
+                    } else {
+                        self.jump = Some((route, item.id.0.clone()));
+                        return;
+                    }
+                } else {
+                    let Some(index) = r.messages.iter().position(|m| m.id == item.id.0) else {
+                        return;
+                    };
+                    r.pick(index, false);
+                    c.app.room_focus = false;
+                    c.app.mode = Mode::Normal;
+                }
+                c.app.active().inbox.read.insert(item.id.clone());
+                return;
+            }
+            Top => 0,
+            Bottom => usize::MAX,
+            Step(n) => i.saturating_add_signed(n),
+            Page(d) => i.saturating_add_signed(if d { 5 } else { -5 }),
+            _ => return,
+        };
+        r.inbox.selected = items
+            .get(at.min(items.len().saturating_sub(1)))
+            .map(|item| item.id.clone());
+    }
     pub fn act(&mut self, c: &mut Controller, a: Action, now: u64) -> bool {
         use Action::*;
         if matches!(a, Exit) {
             return true;
         }
+        if self.navigate(c, &a, now) {
+            return false;
+        }
         let Some(k) = self.current.clone() else {
+            if c.app.mode == Mode::Inbox {
+                self.inbox_action(c, a);
+                return false;
+            }
+            if self.checking && matches!(a, Identity | Direct | Retry | Switch | Focus) {
+                self.worker = None;
+                self.checking = false;
+                c.app.active().inbox.status = "";
+                c.app.active().inbox.refresh_at = Some(now + 30_000);
+            }
             match a {
+                Notifications if c.app.mode == Mode::Normal && !c.app.tiny => {
+                    let room = c.app.active();
+                    room.prune_read();
+                    let items = room.notifications();
+                    room.inbox.selected = items
+                        .iter()
+                        .find(|item| !room.inbox.read.contains(&item.id))
+                        .or(items.first())
+                        .map(|item| item.id.clone());
+                    c.app.mode = Mode::Inbox;
+                    self.check_inbox(c);
+                }
                 Identity if c.app.mode == Mode::Normal && self.worker.is_none() => self.identity(),
                 Identity => c.app.note = "Wait for the current direct operation".into(),
                 Direct if matches!(c.app.mode, Mode::Normal | Mode::Members | Mode::Inspect) => {
@@ -649,9 +828,15 @@ impl Workspace {
             return false;
         };
         let app = self.threads.get_mut(&k).unwrap();
+        if c.app.outdated
+            && (matches!(a, Invite) || (app.mode == Mode::Compose && matches!(a, Open)))
+        {
+            return false;
+        }
         if app.mode == Mode::Normal {
             match a {
                 Escape | Switch | Quit => {
+                    self.jump = None;
                     self.current = None;
                     if matches!(a, Switch | Quit) {
                         return c.act(a, now);
@@ -689,7 +874,8 @@ impl Workspace {
                     return false;
                 }
                 Drop if app.demo => self.next = now + 1200,
-                Focus | Members | Compose(true) | Open | Identity | Direct | Mentions => {
+                Focus | Members | FindMember | Compose(true) | Open | Identity | Direct
+                | Mentions => {
                     return false;
                 }
                 _ => (),

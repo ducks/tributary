@@ -14,15 +14,35 @@ pub struct Route {
 }
 pub const STALE: &str = "Identity or membership changed. Return to the room and refresh.";
 pub const UNKNOWN: &str = "Unknown outcome. Refresh before another attempt.";
-fn resolve(rows: &[Value], key: &str) -> Result<String> {
+fn member_id(row: &Value) -> Result<&str> {
+    row["member_id"]
+        .as_str()
+        .filter(|s| s.len() == 8 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .ok_or(STALE)
+}
+
+// A local identity can outlive its roster entry. River owns the credentials
+// and can bundle rejoining with an explicit send. Never relax peer resolution.
+fn check_sender(rows: &[Value], me: &str, identity: &Value) -> Result<()> {
+    if identity["verifying_key"] != me {
+        return Err(STALE);
+    }
+    let id = member_id(identity)?;
+    if rows
+        .iter()
+        .any(|r| r["verifying_key"] == me || r["member_id"] == id)
+        && resolve(rows, me)? != id
+    {
+        return Err(STALE);
+    }
+    Ok(())
+}
+pub(crate) fn resolve(rows: &[Value], key: &str) -> Result<String> {
     let row = rows
         .iter()
         .find(|r| r["verifying_key"] == key)
         .ok_or(STALE)?;
-    let id = row["member_id"]
-        .as_str()
-        .filter(|s| s.len() == 8 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
-        .ok_or(STALE)?;
+    let id = member_id(row)?;
     if rows
         .iter()
         .filter(|v| v["member_id"] == id || v["verifying_key"] == key)
@@ -33,7 +53,7 @@ fn resolve(rows: &[Value], key: &str) -> Result<String> {
     }
     Ok(id.into())
 }
-fn token(v: &Value) -> Result<String> {
+pub(crate) fn token(v: &Value) -> Result<String> {
     v["purge_token"]
         .as_str()
         .filter(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -91,18 +111,21 @@ fn decode(v: &Value, route: &Route, id: &str) -> Result<Vec<Msg>> {
     Ok(out)
 }
 impl Service<'_> {
-    fn verify(&self, r: &Route) -> Result<String> {
-        if r.profile != self.client.dir
-            || r.me == r.peer
-            || !wire::key(&r.peer)
-            || self.who(&r.owner)?.1 != r.me
-        {
+    pub(crate) fn dm_roster(&self, owner: &str, me: &str) -> Result<Value> {
+        let identity = self.who_record(owner)?;
+        if identity["verifying_key"] != me {
             return Err(STALE);
         }
-        let roster = self.json(&["member", "list", &r.owner])?;
-        let rows = roster.as_array().ok_or(BAD)?;
-        resolve(rows, &r.me)?;
-        let id = resolve(rows, &r.peer)?;
+        let roster = self.json(&["member", "list", owner])?;
+        check_sender(roster.as_array().ok_or(BAD)?, me, &identity)?;
+        Ok(roster)
+    }
+    fn verify(&self, r: &Route) -> Result<String> {
+        if r.profile != self.client.dir || r.me == r.peer || !wire::key(&r.peer) {
+            return Err(STALE);
+        }
+        let roster = self.dm_roster(&r.owner, &r.me)?;
+        let id = resolve(roster.as_array().ok_or(BAD)?, &r.peer)?;
         if self.who(&r.owner)?.1 != r.me {
             return Err(STALE);
         }
@@ -205,6 +228,25 @@ impl Service<'_> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn only_an_absent_sender_can_skip_roster_resolution() {
+        let local = json!({"verifying_key":"me","member_id":"ABCDEFGH"});
+        let peer = json!({"verifying_key":"peer","member_id":"BCDEFGHJ"});
+        assert!(check_sender(std::slice::from_ref(&peer), "me", &local).is_ok());
+        assert!(check_sender(&[local.clone(), peer.clone()], "me", &local).is_ok());
+        assert!(check_sender(&[], "me", &peer).is_err());
+        assert!(check_sender(&[], "me", &json!({"verifying_key":"me"})).is_err());
+        for bad in [
+            json!({"verifying_key":"me","member_id":"BROKEN"}),
+            json!({"verifying_key":"me","member_id":"12345678"}),
+            json!({"verifying_key":"other","member_id":"ABCDEFGH"}),
+            json!({"verifying_key":null,"member_id":"ABCDEFGH"}),
+        ] {
+            assert!(check_sender(&[bad], "me", &local).is_err());
+        }
+        assert!(check_sender(&[local.clone(), local.clone()], "me", &local).is_err());
+        assert!(resolve(&[local], "peer").is_err());
+    }
     #[test]
     fn collisions_and_routes() {
         let rows = [

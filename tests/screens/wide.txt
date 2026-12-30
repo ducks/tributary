@@ -1,12 +1,12 @@
- ⑂ Tributary               # Builders                                                                         DEMO live
-> Builders               │  00:46 Lin#GgBaC      Builders · run 38   all checks passed
-  Placeville             │  00:49 Eliška         Builders · run 39   new snapshot available
-  General                │  00:51 Lin#8qbHb      Builders · run 40   checking the nightly build
-                         │  00:53 Sven           Builders · run 41   all checks passed
-                         │  00:55 Lin#GgBaC      Builders · run 42   new snapshot available
+  Tributary              │ # Builders                                                                    b[1] DEMO live
+                         │  00:46 Lin#GgBaC      Builders · run 38   all checks passed
+  CHANNELS  3            │  00:49 Eliška         Builders · run 39   new snapshot available
+ >  Builders             │  00:51 Lin#8qbHb      Builders · run 40   checking the nightly build
+ #  Placeville           │  00:53 Sven           Builders · run 41   all checks passed
+ #  General              │  00:55 Lin#GgBaC      Builders · run 42   new snapshot available
                          │  00:58 Eliška         Builders · run 43   checking the nightly build
-                         │  01:00 Lin#8qbHb      Builders · run 44   all checks passed
-                         │  01:02 Sven           Builders · run 45   new snapshot available
+  DMs  0                 │  01:00 Lin#8qbHb      Builders · run 44   all checks passed
+  M  Find member         │  01:02 Sven           Builders · run 45   new snapshot available
                          │  01:05 Lin#GgBaC      Builders · run 46   checking the nightly build
                          │  01:07 Eliška         Builders · run 47   all checks passed
                          │  01:09 Lin#8qbHb      Builders · run 48   new snapshot available
@@ -32,5 +32,5 @@
                          │  01:37 Lin#8qbHb      ↳ Eliška: The anchor survived the resize too
                          │                       Thanks for checking!
                          │> 01:39 Sven           @Ada can you try a reply from the terminal?
-                         │ Builders >
- NORMAL  Ada#4vJ9J  follow  i write  m members  I identity  ? help
+  Tab  Browse            │ Builders >
+ NORMAL  Ada#4vJ9J  follow  i write  m members  I identity  b notifications  ? help

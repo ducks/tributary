@@ -1,24 +1,24 @@
- ⑂ Tributary        # Builders                                        DEMO live
->* Builders       │ Keys    Esc close
-  Placeville      │ Tab       rooms / messages
-  General         │ j k       move   •   g G   first / live
-                  │ PgUp/Dn   page   •   Enter   open / inspect
-                  │ Space     find room
+  Tributary       │ # Builders                                        DEMO live
+                  │ Keys    Esc close
+  CHANNELS  3     │ Tab       channels and DMs / chat
+ >* Builders      │ j k       move   •   g G   first / live
+ #  Placeville    │ PgUp/Dn   page   •   Enter   open / inspect
+ #  General       │ Space     find room
                   │ i / r     compose / reply
-                  │ Ctrl-N    newline   •   Ctrl-U   detach reply
-                  │ Esc       keep draft / close
+  DMs  0          │ Ctrl-N    newline   •   Ctrl-U   detach reply
+  M  Find member  │ Esc       keep draft / close
                   │ /         search loaded messages
                   │ n N       next / previous match
-                  │ @         loaded mentions
-                  │ m         members   d direct to member / author
+                  │ @         loaded mentions    b notifications
+                  │ m         members   / filter   M find member
+                  │ d         direct to member / author
                   │ I         identity, backup, restore, create
                   │ a / v     review invitation / invite via DM
-                  │ R         reconnect + refresh
+                  │ R         reconnect    Ctrl-L redraw
                   │ q         quit   •   Ctrl-C   exit now
                   │ DEMO      + incoming   •   D drop + recover
                   │
-                  │
                   │ ^U detach | Sven: @Ada can you try a reply from the terminal
                   │ Builders > Čau!
-                  │              hello
+  Tab  Browse     │              hello
  NORMAL  Ada#4vJ9J  follow  i write  m members  I identity  ? help

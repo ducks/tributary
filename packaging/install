@@ -27,18 +27,18 @@ place() {
 }
 if [ "$#" = 1 ]; then
     if [ "$(uname -m)" != x86_64 ]; then
-        echo 'The official riverctl 0.2.37 Linux archive requires x86-64. Run ./install for Tributary alone.' >&2
+        echo 'The official riverctl 0.2.38 Linux archive requires x86-64. Run ./install for Tributary alone.' >&2
         exit 1
     fi
     echo 'Fetching the separate LGPL-3.0-only River CLI from freenet/river...'
     curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 \
-        https://github.com/freenet/river/releases/download/riverctl-v0.2.37/riverctl-0.2.37-x86_64-unknown-linux-gnu.tar.gz \
+        https://github.com/freenet/river/releases/download/riverctl-v0.2.38/riverctl-0.2.38-x86_64-unknown-linux-gnu.tar.gz \
         -o "$work/river.tar.gz"
     (cd "$work"
-     echo 'e85d52d212d175734cecc466b0004b827473cc6e338c95a2afcf659753a6a888  river.tar.gz' | sha256sum -c -
+     echo '9c5ee89aab984d1a8ee8a1d5ef2943793ad533fa502c936e55bec1db1eb011e5  river.tar.gz' | sha256sum -c -
      tar -xOzf river.tar.gz riverctl > riverctl
      chmod 700 riverctl
-     test "$(./riverctl --version)" = 'river 0.2.37')
+     test "$(./riverctl --version)" = 'river 0.2.38')
     place "$work/riverctl" riverctl
 fi
 place tributary tributary

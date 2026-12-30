@@ -75,7 +75,7 @@ elif a[:2] in (["identity", "export"], ["identity", "import"]):
         )
     )
 elif a == ["--version"]:
-    print("river 0.2.37")
+    print("river", os.getenv("FAKE_VERSION", "0.2.37"))
 elif probe:
     if os.getenv("PROBE_ERROR"):
         print('{"status":"error","message":"SECRET"}')
@@ -84,7 +84,7 @@ elif probe:
 elif a == ["room", "list"]:
     print(json.dumps([{"owner_key": key, "name": "Lab\x1b[2J"}]))
 elif a[:2] == ["identity", "whoami"]:
-    print(json.dumps({"room": key, "verifying_key": key, "nickname": "Tester"}))
+    print(json.dumps({"room": key, "verifying_key": key, "nickname": "Tester", "member_id": "ABCDEFGH"}))
 elif a[:2] == ["member", "list"]:
     if os.getenv("STDIN_TEST") or os.getenv("DM_READ"):
         print(
@@ -100,12 +100,24 @@ elif a[:2] == ["member", "list"]:
                         "nickname": "Bob",
                         "verifying_key": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
                     },
-                ]
+                ][1 if os.getenv("PRUNED_SENDER") else 0:]
+                + ([{"member_id": "CDEFGHJK", "nickname": "Carol",
+                     "verifying_key": "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq"}]
+                   if os.getenv("INBOX_TEST") else [])
             )
         )
         sys.exit(0)
     print('[{"nickname":"","verifying_key":null}]')
 elif a[:2] == ["message", "list"]:
+    if os.getenv("NEW_CONTRACT"):
+        print("warning: River's room contract is NEWER than this riverctl. SECRET", file=sys.stderr)
+    if os.getenv("INBOX_TEST"):
+        print(json.dumps([{
+            "message_id": "3", "timestamp": "2026-12-25T02:00:00Z",
+            "author_verifying_key": key, "content": "Public post",
+            "reactors": {"❤️": ["BCDEFGHJ"]}, "reactions": {"❤️": 1},
+        }]))
+        sys.exit(0)
     time.sleep(0.4)
     print("[]")
 elif a[:2] == ["message", "stream"]:
@@ -138,6 +150,15 @@ elif a[:2] == ["message", "stream"]:
 elif a[:2] == ["dm", "send"] and os.getenv("DM_READ"):
     (root / "dmsend").touch()
     sys.exit(1)
+elif a[:2] == ["dm", "list"] and os.getenv("INBOX_TEST"):
+    threads = [{"counterparty": "BCDEFGHJ", "counterparty_nickname": "Bob",
+                       "messages": [{"direction": "incoming", "timestamp_unix": 1800000000,
+                                     "purge_token": "d" * 32, "body": "private marker"}]}]
+    if "--with" not in a:
+        threads.append({"counterparty": "CDEFGHJK", "counterparty_nickname": "Carol",
+                        "messages": [{"direction": "outgoing", "timestamp_unix": 1799999999,
+                                      "purge_token": "e" * 32, "body": "outgoing marker"}]})
+    print(json.dumps(threads))
 elif a[:2] == ["dm", "list"]:
     print("[]")
 elif os.getenv("STDIN_TEST") and a[1] in ("send", "reply"):
@@ -162,6 +183,9 @@ elif os.getenv("STDIN_TEST") and a[1] in ("send", "reply"):
         sys.exit(1)
     else:
         print(json.dumps({"status": "success", "message_id": "33"}))
+elif a[:2] == ["message", "send"] and os.getenv("NEW_CONTRACT"):
+    (root / "sent").touch()
+    sys.exit(1)
 elif a[:2] == ["message", "reply"]:
     assert a[2:] == [key, "--", "-1", "--test"]
     (root / "sent").touch(exist_ok=False)

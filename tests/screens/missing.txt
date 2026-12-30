@@ -1,7 +1,12 @@
- ⑂ Tributary        # Builders                                 DEMO unavailable
-> Builders        │
-  Placeville      │ Check riverctl --version and profile
-  General         │
+  Tributary       │ # Builders                                 DEMO unavailable
+                  │
+  CHANNELS  3     │ Check riverctl --version and profile
+ >  Builders      │
+ #  Placeville    │
+ #  General       │
+                  │
+  DMs  0          │
+  M  Find member  │
                   │
                   │
                   │
@@ -15,10 +20,5 @@
                   │
                   │
                   │
-                  │
-                  │
-                  │
-                  │
-                  │
-                  │ Builders >
+  Tab  Browse     │ Builders >
  NORMAL  Ada#4vJ9J  follow  Check riverctl and profile • R retry

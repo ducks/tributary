@@ -1,0 +1,16 @@
+  Tributary       │ # Builders                                        DEMO live
+                  │ Find member    Esc cancel
+  CHANNELS  3     │   Lin  8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR
+ >* Builders      │ > Lin  GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq
+ #  Placeville    │
+ #  General       │
+                  │
+  DMs  0          │
+  M  Find member  │
+                  │
+                  │
+                  │
+                  │
+                  │
+  Tab  Browse     │ Find member > LiN
+ Up/Down move  Enter select  Esc cancel

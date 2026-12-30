@@ -82,15 +82,18 @@ impl Service<'_> {
         serde_json::from_slice(&self.raw(args, None, 4194304)?).map_err(|_| BAD)
     }
     pub fn who(&self, key: &str) -> Result<(String, String)> {
+        Ok(wire::member(&self.who_record(key)?))
+    }
+    pub(crate) fn who_record(&self, key: &str) -> Result<Value> {
         if !wire::key(key) {
             return Err("Full room key required");
         }
         let v = self.json(&["identity", "whoami", key])?;
-        let (name, me) = wire::member(&v);
+        let (_, me) = wire::member(&v);
         if v["room"] != key || me.is_empty() {
             return Err("Identity unavailable");
         }
-        Ok((name, me))
+        Ok(v)
     }
     pub fn supports(&self, group: &str, verb: &str) -> bool {
         self.raw(&[group, verb, "--help"], None, 65536)

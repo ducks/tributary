@@ -165,8 +165,12 @@ fn theme_mapping() {
     );
 }
 fn screen(a: &App, name: &str, w: u16, h: u16) {
+    screen_with_sidebar(a, name, w, h, &workspace::sidebar::Sidebar::rooms(a));
+}
+fn screen_with_sidebar(a: &App, name: &str, w: u16, h: u16, sidebar: &workspace::sidebar::Sidebar) {
     let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
-    term.draw(|f| ui::render(f, a, Theme::default())).unwrap();
+    term.draw(|f| ui::render(f, a, Theme::default(), sidebar))
+        .unwrap();
     let b = term.backend().buffer();
     let mut text = String::new();
     for y in 0..h {
@@ -263,7 +267,7 @@ fn direct_layout_and_routing() {
         ("dm-narrow", 60, 16),
         ("dm-tiny", 30, 7),
     ] {
-        screen(w.view(&c), name, width, height);
+        screen_with_sidebar(w.view(&c), name, width, height, &w.sidebar(&c));
     }
     let mut term = Terminal::new(TestBackend::new(30, 7)).unwrap();
     term.draw(|f| w.render(&mut c, f, Theme::default()))
@@ -271,6 +275,19 @@ fn direct_layout_and_routing() {
     w.act(&mut c, Open, 2);
     assert_eq!(w.view(&c).room().draft.text, "DM for Bob 界");
     w.act(&mut c, Escape, 3);
+    w.act(&mut c, Focus, 3);
+    screen_with_sidebar(w.view(&c), "sidebar", 50, 14, &w.sidebar(&c));
+    for action in [Top, Open] {
+        w.act(&mut c, action, 3);
+    }
+    assert_eq!(c.app.open, 0);
+    assert!(!w.view(&c).direct);
+    assert_eq!(w.sidebar(&c).entries.len(), 3);
+    for action in [Focus, Step(1), Open, Focus, Bottom, Open] {
+        w.act(&mut c, action, 3);
+    }
+    assert!(w.view(&c).direct);
+    assert_eq!(w.view(&c).room().draft.text, "DM for Bob 界");
     w.act(&mut c, Escape, 3);
     assert!(w.view(&c).room().draft.text.is_empty());
     c.app.open = 0;
@@ -302,4 +319,100 @@ fn stale_attempt_does_not_complete_a_retry() {
         .finish(next, rev, Ok(Data::Accepted("new".into())));
     assert!(!a.room().pending);
     assert!(a.room().draft.text.is_empty())
+}
+
+#[test]
+fn inbox_replay_navigation_and_read_state() {
+    use Action::*;
+    let mut c = Controller {
+        app: App::demo(),
+        pool: Pool::default(),
+        client: None,
+        started: 0,
+        second: false,
+    };
+    let mut desk = workspace::Workspace::default();
+    c.app.simulate("First draft", true, None);
+    let r = c.app.active();
+    let post = r.selected.clone();
+    r.draft.text = "unsent".into();
+    r.inbox
+        .members
+        .insert("MNHORTZN".into(), r.roster[2].1.clone());
+    r.inbox.members.insert("SELF1234".into(), r.me.clone());
+    let event = serde_json::json!({"room":r.key,"type":"reaction","message_id":post,
+        "reactors":{"❤️":["MNHORTZN","MNHORTZN","SELF1234","\u{1b}bad"]},"reactions":{"❤️":2}});
+    for _ in 0..2 {
+        r.apply(wire::decode(&event, Some(&r.key)).unwrap(), None);
+    }
+    c.app
+        .simulate("Thanks for the update", false, Some(post.clone()));
+    let r = c.app.active();
+    r.messages.last_mut().unwrap().mentions.push(r.me.clone());
+    let items = r.notifications();
+    assert_eq!(items.len(), 3);
+    assert!(items[0].title.contains("replied and mentioned"));
+    assert_eq!(items[1].title, "Sven reacted ❤️");
+    desk.act(&mut c, Notifications, 0);
+    desk.act(&mut c, Step(1), 0);
+    screen(&c.app, "notifications", 80, 14);
+    screen(&c.app, "notifications-compact", 44, 10);
+    c.app.simulate("new message", false, Some(post.clone()));
+    desk.act(&mut c, Open, 0);
+    let r = c.app.room();
+    assert!(r.paused && r.selected == post);
+    assert_eq!(r.draft.text, "unsent");
+    assert_eq!(r.unread_count(&r.notifications()), 3);
+    desk.act(&mut c, Notifications, 0);
+    desk.act(&mut c, MarkAll, 0);
+    desk.act(&mut c, Escape, 0);
+    let r = c.app.active();
+    r.apply(wire::decode(&event, Some(&r.key)).unwrap(), None);
+    assert_eq!(r.unread_count(&r.notifications()), 0);
+    r.apply(Change::Remove(post), None);
+    assert!(
+        r.notifications()
+            .iter()
+            .all(|item| !item.title.contains("reacted"))
+    );
+    let other = &c.app.rooms[1];
+    assert_eq!(other.unread_count(&other.notifications()), 1);
+}
+
+#[test]
+fn search_members_by_name_or_key() {
+    use Action::*;
+    let mut app = App::demo();
+    app.active().draft.insert("still here");
+    app.reduce(Members);
+    let before = app.overlay;
+    app.reduce(Search);
+    app.reduce(Paste("LiN".into()));
+    assert_eq!(app.matching_members(), [1, 3]);
+    app.reduce(Step(1));
+    screen(&app, "member-search", 80, 16);
+    app.reduce(Open);
+    assert!(app.mode == Mode::Members);
+    assert_eq!(app.overlay, 3);
+    assert_ne!(before, app.overlay);
+    app.reduce(Search);
+    app.reduce(Paste("missing user".into()));
+    app.reduce(Open);
+    assert!(app.mode == Mode::MemberSearch);
+    screen(&app, "member-empty", 44, 10);
+    app.reduce(Escape);
+    assert!(app.mode == Mode::Members);
+    assert_eq!(app.overlay, 3);
+    app.reduce(Search);
+    app.reduce(Paste("ELIŠ".into()));
+    assert_eq!(app.matching_members(), [4]);
+    app.reduce(Escape);
+    app.reduce(Escape);
+    app.reduce(FindMember);
+    let fragment = app.room().roster[2].1[4..18].to_owned();
+    app.reduce(Paste(fragment));
+    assert_eq!(app.matching_members(), [2]);
+    app.reduce(Open);
+    assert_eq!(app.overlay, 2);
+    assert_eq!(app.room().draft.text, "still here");
 }

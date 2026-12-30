@@ -60,6 +60,68 @@ pub(crate) fn token(v: &Value) -> Result<String> {
         .map(str::to_owned)
         .ok_or(BAD)
 }
+#[derive(Clone, PartialEq, Eq)]
+pub enum Invitation {
+    Native(String),
+    Link { owner: String, code: String },
+}
+
+// The link carries a signing key and may also contain private room secrets.
+impl std::fmt::Debug for Invitation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Invitation [redacted]")
+    }
+}
+
+fn link_invitation(body: &str) -> Option<(Invitation, String)> {
+    // River wraps the app contract in the fragment. The room owner is inside
+    // the CBOR, not the contract ID. Never fetch the URL or trust it as a host.
+    let mut links = body
+        .split_whitespace()
+        .filter(|s| s.contains("invitation="));
+    let token = links
+        .next()?
+        .trim_matches(['<', '>', '(', ')', '[', ']', '.', ',', '!', '`', '"']);
+    if links.next().is_some() || token.len() > 2100 {
+        return None;
+    }
+    let fragment = token
+        .strip_prefix("https://freenet.org/open#")
+        .or_else(|| token.strip_prefix("https://freenet.org/open?via=browser#"))?;
+    let (contract, code) = fragment.split_once("/?invitation=")?;
+    if !wire::key(contract) || contract.bytes().all(|b| b == b'1') {
+        return None;
+    }
+    let bytes = bs58::decode(code).into_vec().ok()?;
+    let mut input = bytes.as_slice();
+    let root: ciborium::Value = ciborium::from_reader(&mut input).ok()?;
+    if !input.is_empty() {
+        return None;
+    }
+    let fields = root.as_map()?;
+    let unique = |name: &str| {
+        let mut values = fields.iter().filter(|(key, _)| key.as_text() == Some(name));
+        let (_, value) = values.next()?;
+        values.next().is_none().then_some(value)
+    };
+    let room = unique("room")?.as_bytes()?;
+    if room.len() != 32
+        || unique("invitee_signing_key")?.as_bytes()?.len() != 32
+        || unique("invitee")?.as_map()?.is_empty()
+    {
+        return None;
+    }
+    let owner = bs58::encode(room).into_string();
+    let display = format!("Freenet invite {}…   [a] review", &owner[..8]);
+    Some((
+        Invitation::Link {
+            owner,
+            code: code.into(),
+        },
+        clean(&body.replacen(token, &display, 1)),
+    ))
+}
+
 fn decode(v: &Value, route: &Route, id: &str) -> Result<Vec<Msg>> {
     let mut out = vec![];
     for thread in v.as_array().ok_or(BAD)? {
@@ -83,12 +145,22 @@ fn decode(v: &Value, route: &Route, id: &str) -> Result<Vec<Msg>> {
             } else {
                 None
             };
-            let text = if let Some(p) = &invite {
-                format!("Invitation to {p}…   [a] review")
+            let (invite, text) = if let Some(p) = invite {
+                let summary = format!("Invitation to {p}…   [a] review");
+                (Some(Invitation::Native(p)), summary)
+            } else if incoming && body.contains("freenet.org/open") && body.contains("invitation=")
+            {
+                match link_invitation(body) {
+                    Some((link, summary)) => (Some(link), summary),
+                    None => (
+                        None,
+                        "Invalid or ambiguous Freenet invitation. Ask for one link.".into(),
+                    ),
+                }
             } else if !incoming && body == "<sent: ciphertext only>" {
-                "[sent copy unavailable on this device]".into()
+                (None, "[sent copy unavailable on this device]".into())
             } else {
-                clean(body)
+                (None, clean(body))
             };
             out.push(Msg {
                 id: token(m)?,
@@ -175,12 +247,40 @@ impl Service<'_> {
         }
         Ok(())
     }
-    pub fn accept(&self, r: &Route, prefix: &str, nick: &str) -> Result<String> {
+    pub fn accept(&self, r: &Route, invitation: &Invitation, nick: &str) -> Result<String> {
         let id = self.verify(r)?;
         if nick.trim().is_empty() {
             return Err("Set a nickname before accepting");
         }
         let rooms = self.rooms()?;
+        let prefix = match invitation {
+            Invitation::Link { owner, code } => {
+                if rooms.iter().any(|room| &room.owner_key == owner) {
+                    return Err("Already joined this room");
+                }
+                // Only reached after an explicit per-link argv disclosure and confirmation.
+                let result = self.json(&["invite", "accept", code, "--nickname", nick]);
+                if result
+                    .as_ref()
+                    .is_ok_and(|v| v["status"] != "success" || v["room_owner_key"] != *owner)
+                {
+                    return Err(UNKNOWN);
+                }
+                if !self
+                    .rooms()
+                    .map_err(|_| UNKNOWN)?
+                    .iter()
+                    .any(|room| &room.owner_key == owner)
+                {
+                    return Err(
+                        "Join unconfirmed. Check membership and the invite before retrying.",
+                    );
+                }
+                self.who(owner)?;
+                return Ok(owner.clone());
+            }
+            Invitation::Native(prefix) => prefix,
+        };
         if rooms.iter().any(|room| room.owner_key.starts_with(prefix)) {
             return Err("Already joined or ambiguous room prefix");
         }
@@ -282,6 +382,46 @@ mod tests {
         ] {
             assert!(keys.insert(other))
         }
+    }
+    #[test]
+    fn freenet_link_requires_one_incoming_invitation() {
+        use ciborium::Value::{Bytes, Map, Text};
+        let fields = Map(vec![
+            (Text("room".into()), Bytes(vec![3; 32])),
+            (Text("invitee_signing_key".into()), Bytes(vec![7; 32])),
+            (
+                Text("invitee".into()),
+                Map(vec![(Text("member".into()), Map(vec![]))]),
+            ),
+        ]);
+        let mut bytes = vec![];
+        ciborium::into_writer(&fields, &mut bytes).unwrap();
+        let code = bs58::encode(bytes).into_string();
+        let contract = bs58::encode([4; 32]).into_string();
+        let url = format!("https://freenet.org/open#{contract}/?invitation={code}");
+        let (invite, text) = link_invitation(&format!("Join here: <{url}>")).unwrap();
+        assert!(text.contains("Join here:") && text.contains("[a] review"));
+        assert!(!text.contains(&code) && !format!("{invite:?}").contains(&code));
+        assert!(
+            matches!(invite,Invitation::Link{owner,..} if owner==bs58::encode([3;32]).into_string())
+        );
+        for bad in [
+            format!("{url} {url}"),
+            url.replace(".org/", ".org.example/"),
+            url.replace(&code, "abc"),
+            url.replace(&contract, "invalid"),
+            format!("{url}&invitation={code}"),
+        ] {
+            assert!(link_invitation(&bad).is_none());
+        }
+        let r = Route {
+            profile: "a".into(),
+            owner: "b".into(),
+            peer: "x".into(),
+            me: "y".into(),
+        };
+        let data = json!([{"counterparty":"ABCDEFGH","messages":[{"body":url,"timestamp_unix":100,"purge_token":"a".repeat(32),"direction":"outgoing"}]}]);
+        assert!(decode(&data, &r, "ABCDEFGH").unwrap()[0].invite.is_none());
     }
     #[test]
     fn invitation_requires_structure_and_direction() {

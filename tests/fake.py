@@ -63,6 +63,39 @@ with tempfile.TemporaryDirectory() as d:
         t.wait("0 unread", 3)
         t.esc()
         t.quit()
+    # Synthetic CBOR envelope with a dummy signing key and no real credentials.
+    payload = (b"\xa3\x64room\x58\x20" + bytes([4])*32
+               + b"\x73invitee_signing_key\x58\x20" + bytes(32)
+               + b"\x67invitee\xa1\x66member\xa0")
+    n = int.from_bytes(payload, "big")
+    code = ""
+    while n:
+        n, digit = divmod(n, 58)
+        code = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[digit] + code
+    os.environ["LINK_TEST"] = code
+    with Session(*args) as t:
+        t.wait("[y/N]", 3)
+        t.send("y\r")
+        t.wait("@! Bob", 6)
+        t.send("\tgj\r")
+        t.wait("[a] review", 5)
+        t.send("a")
+        t.wait("process arguments", 3)
+        t.wait("Join as Tester", 3)
+        t.wait("GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq", 3)
+        t.esc()
+        t.wait("DIRECT", 3)
+        assert not Path(d, "link-joined").exists()
+        t.send("a")
+        t.wait("process arguments", 3)
+        t.send("y")
+        t.wait("Joined.", 6)
+        t.esc()
+        t.wait("# LinkRoom", 4)
+        assert code[:20].encode() not in t.raw
+        t.quit()
+    Path(d, "link-joined").unlink()
+    del os.environ["LINK_TEST"]
     del os.environ["INBOX_TEST"], os.environ["DM_READ"], os.environ["PRUNED_SENDER"]
     os.environ["NEW_CONTRACT"] = "1"
     with Session(*args, "--allow-argv") as t:

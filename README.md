@@ -58,7 +58,7 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 | b | Open notifications for the current room. Use j/k to select, Enter to jump, A to mark all read, R to refresh DMs and Esc to return. |
 | m, /, M | Press m then / or use M to search members. Names ignore case. Key fragments match case exactly. Use the arrows and Enter to select, or Esc to cancel. |
 | d | Open a DM with the selected member or the author of a post |
-| a, v | Review an incoming invitation, or select another room to invite the recipient into. Confirm with y. |
+| a, v | Review a native invitation or Freenet invite link in a selected incoming DM, or choose a room to invite the recipient into. Confirm with y. |
 | I | Identity, list, backup, restore and create a private (c) or public (C) room |
 | ?, R, Ctrl-L | Help, reconnect or refresh, redraw the screen without reconnecting |
 | q, Ctrl-C | Quit with draft protection, exit immediately |
@@ -69,7 +69,7 @@ The composer names the open destination. An asterisk marks a draft. A question m
 
 ## Connect deliberately
 
-Use riverctl 0.2.38 and a running Freenet node. Tributary also accepts 0.2.37 for compatible networks. If River reports a newer room contract, Tributary keeps chat readable and blocks sends. Update riverctl and restart Tributary. The argv flags cannot override contract compatibility. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. For a raw invitation use a trusted client with private entry. The tested CLI takes the code on its command line. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
+Use riverctl 0.2.38 and a running Freenet node. Tributary also accepts 0.2.37 for compatible networks. If River reports a newer room contract, Tributary keeps chat readable and blocks sends. Update riverctl and restart Tributary. The argv flags cannot override contract compatibility. See docs/riverctl.md for the exact source and build. Browser membership does not transfer to the CLI. For a Freenet invite link received by DM, select the message marked `[a] review`, press `a` and check the sender, room owner and nickname. Esc cancels. Confirm with `y` only on a trusted host. Local processes may see the secret code in riverctl arguments. Native DM invites avoid this exposure. For a standalone raw invitation use a trusted client with private entry. The tested CLI takes the code on its command line. A real read can publish migrations or repair an identity. Verify the displayed directory and endpoint before typing y.
 
     tributary --doctor
     tributary --doctor --probe

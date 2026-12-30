@@ -17,7 +17,7 @@ pub struct Listing {
 }
 #[derive(Default, Clone, Debug)]
 pub struct Msg {
-    pub invite: Option<String>,
+    pub invite: Option<crate::direct::Invitation>,
     pub id: String,
     pub at: i64,
     pub author: String,

@@ -3,7 +3,7 @@ pub mod sidebar;
 use crate::{
     Controller,
     config::Theme,
-    direct::{Route, UNKNOWN},
+    direct::{Invitation, Route, UNKNOWN},
     editor::{Editor, label, wrap},
     identity::{Operation, Report, WARNING},
     model::{Action, App, Mode, Room},
@@ -46,7 +46,7 @@ enum Panel {
     Backup,
     Restore,
     Create(bool),
-    Accept(String),
+    Accept(Invitation, String),
     Invite(usize),
 }
 #[derive(Default)]
@@ -355,7 +355,7 @@ impl Workspace {
             if a.demo {
                 a.state = "simulated";
                 a.simulate("Invitation to Builders   [a] review", false, None);
-                a.active().messages[0].invite = Some("Builders".into());
+                a.active().messages[0].invite = Some(Invitation::Native("Builders".into()));
             }
             a
         });
@@ -417,7 +417,7 @@ impl Workspace {
         }
         let prompt = match &self.panel {
             Panel::Identity => {
-                "l list   b backup   r restore   c private room   C public room\nBrowser access? Export each room first. No key? Ask for a fresh invitation.\nJoin via a structured DM invitation (a). Raw codes require exposed argv.\n? recovery help   j/k scroll   q quit"
+                "l list   b backup   r restore   c private room   C public room\nBrowser access? Export each room first. No key? Ask for a fresh invitation.\nSelect a DM invite or Freenet link and press a to review.\n? recovery help   j/k scroll   q quit"
             }
             Panel::Backup => WARNING,
             Panel::Restore => {
@@ -436,7 +436,15 @@ impl Workspace {
                 );
                 "j/k choose another room   y send a new invitation"
             }
-            Panel::Accept(prefix) => {
+            Panel::Accept(Invitation::Link { owner, .. }, nick) => {
+                let k = self.current.as_ref().unwrap();
+                text += &format!(
+                    "Freenet invite from {}\nRoom owner (unverified) {owner}\nJoin as {nick} with a new room identity.\n",
+                    k.peer
+                );
+                "Warning! Local users may see the secret invite code in riverctl process arguments.\nOnly continue on a trusted host. Press y to expose the code and join."
+            }
+            Panel::Accept(Invitation::Native(prefix), _) => {
                 let k = self.current.as_ref().unwrap();
                 text += &format!(
                     "From {} via {}\nTarget {prefix} (prefix only, unverified)\n",
@@ -463,7 +471,7 @@ impl Workspace {
         let lines = wrap(&text, area.width as usize - 2);
         let max = area.height as usize - 1;
         self.review_visible = lines.len() <= max;
-        if matches!(self.panel, Panel::Invite(_) | Panel::Accept(_)) && !self.review_visible {
+        if matches!(self.panel, Panel::Invite(_) | Panel::Accept(_, _)) && !self.review_visible {
             f.render_widget(
                 Paragraph::new("Resize for invitation details. Esc back."),
                 area,
@@ -539,7 +547,7 @@ impl Workspace {
             self.info.clear();
             self.scroll = 0;
             self.panel = match self.panel {
-                Panel::Accept(_) | Panel::Invite(_) => Panel::Closed,
+                Panel::Accept(_, _) | Panel::Invite(_) => Panel::Closed,
                 Panel::Identity if !c.app.room().key.is_empty() => Panel::Closed,
                 _ => Panel::Identity,
             };
@@ -620,7 +628,7 @@ impl Workspace {
                 }
                 return false;
             }
-            Panel::Accept(prefix) => {
+            Panel::Accept(invitation, nick) => {
                 if !self.review_visible || key.code != Char('y') {
                     return false;
                 }
@@ -631,9 +639,9 @@ impl Workspace {
                     return false;
                 }
                 let k = self.current.clone().unwrap();
-                let prefix = prefix.clone();
-                let nick = c.app.room().nick.clone();
-                self.start(c, move |s| join(&s, s.accept(&k, &prefix, &nick)));
+                let invitation = invitation.clone();
+                let nick = nick.clone();
+                self.start(c, move |s| join(&s, s.accept(&k, &invitation, &nick)));
                 return false;
             }
             _ if key.code != Enter => {
@@ -864,12 +872,13 @@ impl Workspace {
                         if self.worker.is_none() {
                             self.scroll = 0;
                             self.info.clear();
-                            self.panel = Panel::Accept(p)
+                            self.review_visible = false;
+                            self.panel = Panel::Accept(p, c.app.room().nick.clone())
                         } else {
                             app.note = "Wait for refresh".into()
                         }
                     } else {
-                        app.note = "Select a structured invitation".into()
+                        app.note = "Select an incoming [a] invite".into()
                     }
                     return false;
                 }

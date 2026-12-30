@@ -26,6 +26,8 @@ assert args[:7] == [
 ]
 a = args[7:]
 key = "1" * 32
+target = "GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq"
+joined = root / "link-joined"
 if a[-1:] == ["--help"]:
     if os.getenv("STDIN_TEST") and a[:2] in (
         ["message", "send"],
@@ -82,9 +84,16 @@ elif probe:
     else:
         print('{"status":"success"}')
 elif a == ["room", "list"]:
-    print(json.dumps([{"owner_key": key, "name": "Lab\x1b[2J"}]))
+    rooms = [{"owner_key": key, "name": "Lab\x1b[2J"}]
+    if joined.exists():
+        rooms.append({"owner_key": target, "name": "LinkRoom"})
+    print(json.dumps(rooms))
+elif a[:2] == ["invite", "accept"] and os.getenv("LINK_TEST"):
+    assert a[2:] == [os.environ["LINK_TEST"], "--nickname", "Tester"]
+    joined.touch(exist_ok=False)
+    print(json.dumps({"status": "success", "room_owner_key": target}))
 elif a[:2] == ["identity", "whoami"]:
-    print(json.dumps({"room": key, "verifying_key": key, "nickname": "Tester", "member_id": "ABCDEFGH"}))
+    print(json.dumps({"room": a[2], "verifying_key": key, "nickname": "Tester", "member_id": "ABCDEFGH"}))
 elif a[:2] == ["member", "list"]:
     if os.getenv("STDIN_TEST") or os.getenv("DM_READ"):
         print(
@@ -154,6 +163,12 @@ elif a[:2] == ["dm", "list"] and os.getenv("INBOX_TEST"):
     threads = [{"counterparty": "BCDEFGHJ", "counterparty_nickname": "Bob",
                        "messages": [{"direction": "incoming", "timestamp_unix": 1800000000,
                                      "purge_token": "d" * 32, "body": "private marker"}]}]
+    if os.getenv("LINK_TEST"):
+        threads[0]["messages"][0]["body"] = (
+            "Join https://freenet.org/open#"
+            "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
+            + "/?invitation=" + os.environ["LINK_TEST"]
+        )
     if "--with" not in a:
         threads.append({"counterparty": "CDEFGHJK", "counterparty_nickname": "Carol",
                         "messages": [{"direction": "outgoing", "timestamp_unix": 1799999999,

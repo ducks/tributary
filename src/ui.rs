@@ -249,8 +249,10 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             "i send  R snapshot  gaps possible  CLI for DMs"
         } else if a.room_focus {
             "Enter open  b notifications  ? help"
-        } else if w < 72 {
+        } else if r.messages.is_empty() {
             "i write  b notifications  ? help"
+        } else if w < 72 || r.paused {
+            "r reply  b notifications  ? help"
         } else {
             "m members  / search  I identity  b notifications  ? help"
         };
@@ -270,8 +272,10 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             "j/k scroll  Esc close"
         } else if !r.receipt.is_empty() {
             &r.receipt
+        } else if a.direct && !r.messages.is_empty() {
+            "r reply  R refresh  a invite  Esc room"
         } else if a.direct {
-            "i write  R refresh  a invite  Esc room"
+            "i write  R refresh  Esc room"
         } else {
             shortcuts
         };
@@ -283,8 +287,8 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         let full = format!(" {mode}  {identity}   {follow}{hint}");
         if full.width() <= w as usize {
             full
-        } else if !follow.is_empty() && hint == shortcuts {
-            format!(" {follow}b notifications  ? help")
+        } else if !follow.is_empty() && hint == shortcuts && !a.native {
+            format!(" {follow}r reply  b notifications  ? help")
         } else {
             format!(" {mode}  {follow}{hint}")
         }
@@ -332,9 +336,11 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
     if !search && a.mode == Mode::Normal && ed.text.is_empty() {
         let hint = if a.room_focus {
             "Tab to return to chat"
+        } else if a.direct && !r.messages.is_empty() {
+            "i  Write DM    r  Reply"
         } else if a.direct {
             "i  Write a direct message"
-        } else if r.messages.is_empty() || width < 50 {
+        } else if a.native || r.messages.is_empty() || width < 50 {
             "i  Write a message"
         } else {
             "i  Write a message    r  Reply"
@@ -342,16 +348,16 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         row(f, side + pw, bottom, width - pw, hint, dim);
     }
     let mut end = bottom;
-    if !search && let Some((_, preview)) = &r.reply {
+    if !search && let Some(target) = &r.reply {
+        use crate::model::ReplyTarget;
+        let hint = match target {
+            ReplyTarget::Room { preview, .. } => format!(" ^U detach | {preview}"),
+            ReplyTarget::Direct { reference, preview } => {
+                format!(" ^U detach | {reference} | {preview}")
+            }
+        };
         end -= 1;
-        row(
-            f,
-            side,
-            end,
-            width,
-            format!(" ^U detach | {preview}"),
-            accent,
-        )
+        row(f, side, end, width, hint, accent)
     }
     if h >= 13 {
         end -= 1;
@@ -538,7 +544,11 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
                 .collect(),
         ),
         Mode::Inspect => (
-            "Message   d direct",
+            if a.native {
+                "Message"
+            } else {
+                "Message   r reply   d direct"
+            },
             r.current()
                 .map(|m| {
                     wrap(

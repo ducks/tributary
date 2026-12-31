@@ -29,7 +29,7 @@ pub fn action(k: KeyEvent, mode: Mode) -> Action {
         Char('c') if ctrl => Exit,
         Esc => Escape,
         Enter => Open,
-        Char('u') if ctrl && mode == Mode::Compose => CancelReply,
+        Char('u') if ctrl && matches!(mode, Mode::Normal | Mode::Compose) => CancelReply,
         Down if matches!(mode, Mode::Switch | Mode::MemberSearch) => Step(1),
         Up if matches!(mode, Mode::Switch | Mode::MemberSearch) => Step(-1),
         _ if matches!(

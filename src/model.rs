@@ -473,6 +473,14 @@ impl App {
         if matches!(a, Exit) {
             return Effect::Exit;
         }
+        if matches!(a, CancelReply) {
+            let room = self.active();
+            if room.reply.take().is_some() {
+                room.draft.rev += 1;
+                self.note.clear();
+            }
+            return Effect::None;
+        }
         if self.mode == Mode::MemberSearch {
             self.search_members(a);
             return Effect::None;
@@ -523,11 +531,6 @@ impl App {
             let ok = match action {
                 Key(k) => ed.key(k),
                 Paste(ref s) => ed.insert(s),
-                CancelReply if compose => {
-                    ed.rev += 1;
-                    self.active().reply = None;
-                    true
-                }
                 Open if compose => {
                     if self.tiny {
                         return Effect::None;

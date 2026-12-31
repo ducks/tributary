@@ -29,7 +29,13 @@ From this checkout on Linux with stable Rust and a terminal
 
 Or launch the local optimized build with `./dist/tributary --demo` after `make release`. To install from your own checkout run `cargo install --locked --path .`. With a populated Cargo cache, `cargo run --offline --locked -- --demo` works without River, Berth or a node.
 
-## Try a reply
+## Reply to a message
+
+Select a message with ↑/↓ or j/k and press `r`. In a room you can also press Enter to inspect the message, then `r`. Type your response and press Enter to send. Esc keeps the draft and its target. Press `i` to resume or Ctrl-U while editing to detach the reply without losing your text.
+
+Room replies link to the selected message ID. River 0.2.38 DMs support plain text only, so a DM reply starts with the selected message’s UTC timestamp. The original text stays in your local preview. Two DMs in the same second can share a timestamp. The native lab supports plain sends only.
+
+### Try it offline
 
 Press Space, type `place`, then press Enter to open Placeville. Press `+` to simulate an incoming message and `r` to reply. Enter sends the reply in memory. Esc keeps the draft in that room.
 

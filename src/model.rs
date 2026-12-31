@@ -6,6 +6,12 @@ use crate::{
 use crossterm::event::KeyEvent;
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub enum ReplyTarget {
+    Room { id: String, preview: String },
+    // DM IDs are purge tokens. Keep both token and original text off the wire.
+    Direct { reference: String, preview: String },
+}
+
 #[derive(Default)]
 pub struct Room {
     pub key: String,
@@ -15,7 +21,7 @@ pub struct Room {
     pub paused: bool,
     pub unread: HashSet<String>,
     pub draft: Editor,
-    pub reply: Option<(String, String)>,
+    pub reply: Option<ReplyTarget>,
     pub query: String,
     pub mentions: bool,
     pub me: String,
@@ -490,6 +496,9 @@ impl App {
                 Effect::None
             };
         }
+        if self.mode == Mode::Inspect && matches!(a, Compose(true)) {
+            self.mode = Mode::Normal;
+        }
         if matches!(self.mode, Mode::Help | Mode::Members | Mode::Inspect) {
             match a {
                 Step(n) => self.overlay = self.overlay.saturating_add_signed(n),
@@ -539,6 +548,21 @@ impl App {
                     if r.draft.text.trim().is_empty() || r.pending {
                         return Effect::None;
                     }
+                    let (parent, body) = match &r.reply {
+                        Some(ReplyTarget::Room { id, .. }) => {
+                            (Some(id.clone()), r.draft.text.clone())
+                        }
+                        Some(ReplyTarget::Direct { reference, .. }) => {
+                            let body = format!("{reference}\n{}", r.draft.text);
+                            if body.len() > crate::editor::MAX_BYTES {
+                                self.note =
+                                    "Reply too long • shorten text or Ctrl-U to detach".into();
+                                return Effect::None;
+                            }
+                            (None, body)
+                        }
+                        None => (None, r.draft.text.clone()),
+                    };
                     r.attempt += 1;
                     r.pending = true;
                     r.receipt = "pending".into();
@@ -547,8 +571,8 @@ impl App {
                         attempt: r.attempt,
                         protected,
                         rev: r.draft.rev,
-                        parent: r.reply.as_ref().map(|x| x.0.clone()),
-                        body: r.draft.text.clone(),
+                        parent,
+                        body,
                     };
                     self.note.clear();
                     self.mode = Mode::Normal;
@@ -648,10 +672,26 @@ impl App {
             Compose(reply) => {
                 if reply {
                     if let Some(m) = self.room().current() {
-                        let target = (m.id.clone(), format!("{}: {}", m.name, label(&m.text)));
+                        let preview = format!("{}: {}", m.name, label(&m.text));
+                        let target = if self.direct {
+                            let Some(at) = chrono::DateTime::from_timestamp_micros(m.at) else {
+                                self.note = "Cannot reference an invalid message time".into();
+                                return Effect::None;
+                            };
+                            ReplyTarget::Direct {
+                                reference: format!("Re: {}", at.format("%Y-%m-%d %H:%M:%S UTC")),
+                                preview,
+                            }
+                        } else {
+                            ReplyTarget::Room {
+                                id: m.id.clone(),
+                                preview,
+                            }
+                        };
                         self.active().reply = Some(target);
                         self.active().draft.rev += 1;
                     } else {
+                        self.note = "Select a message to reply".into();
                         return Effect::None;
                     }
                 }

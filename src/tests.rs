@@ -498,3 +498,71 @@ fn native_snapshots_retry_and_preserve_pending_send_checks() {
     a.receive(snapshot(Ok(Data::History(0, vec![]))), 16_000, 0);
     assert_eq!(a.history_due, Some(16_500));
 }
+
+#[test]
+fn inspect_reply_keeps_selected_room_parent() {
+    use Action::*;
+    let mut a = App::demo();
+    a.reduce(Step(-1));
+    let id = a.room().selected.clone();
+    a.reduce(Open);
+    assert!(a.mode == Mode::Inspect);
+    a.reduce(Compose(true));
+    a.reduce(Paste("on it".into()));
+    let Effect::Send(Job::Write { parent, body, .. }) = a.reduce(Open) else {
+        panic!()
+    };
+    assert_eq!(parent, Some(id));
+    assert_eq!(body, "on it");
+}
+
+#[test]
+fn dm_reply_sends_only_the_selected_time_and_user_text() {
+    use Action::*;
+    let mut c = Controller {
+        app: App::demo(),
+        ..Default::default()
+    };
+    let mut w = workspace::Workspace::default();
+    for action in [
+        Members,
+        Step(1),
+        Direct,
+        Compose(true),
+        Paste("yes\n界".into()),
+        Escape,
+    ] {
+        w.act(&mut c, action, 0);
+    }
+    let a = w.view(&c);
+    assert!(a.direct && a.room().reply.is_some());
+    let at = chrono::DateTime::from_timestamp_micros(a.room().current().unwrap().at).unwrap();
+    for action in [Compose(false), Open] {
+        w.act(&mut c, action, 1);
+    }
+    let r = w.view(&c).room();
+    let sent = r.messages.last().unwrap();
+    assert_eq!(
+        sent.text,
+        format!("Re: {}\nyes\n界", at.format("%Y-%m-%d %H:%M:%S UTC"))
+    );
+    assert!(sent.parent.is_none() && r.reply.is_none() && r.draft.text.is_empty());
+}
+
+#[test]
+fn dm_reply_limit_and_detach_preserve_text() {
+    use Action::*;
+    let mut a = App::demo();
+    a.direct = true;
+    a.reduce(Compose(true));
+    let text = "x".repeat(editor::MAX_BYTES);
+    a.reduce(Paste(text.clone()));
+    assert!(matches!(a.reduce(Open), Effect::None));
+    assert!(a.note.contains("too long") && !a.room().pending);
+    a.reduce(CancelReply);
+    let Effect::Send(Job::Write { parent, body, .. }) = a.reduce(Open) else {
+        panic!()
+    };
+    assert!(parent.is_none());
+    assert_eq!(body, text);
+}

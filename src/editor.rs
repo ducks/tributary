@@ -61,6 +61,8 @@ pub fn wrap(text: &str, width: usize) -> Vec<String> {
     }
     rows
 }
+pub const MAX_BYTES: usize = 16384;
+
 #[derive(Default, Clone)]
 pub struct Editor {
     pub text: String,
@@ -70,7 +72,7 @@ pub struct Editor {
 impl Editor {
     pub fn insert(&mut self, s: &str) -> bool {
         let s = clean(s);
-        if self.text.len() + s.len() > 16384 {
+        if self.text.len() + s.len() > MAX_BYTES {
             return false;
         }
         if s.is_empty() {

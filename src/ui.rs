@@ -133,10 +133,13 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         Mode::Search => "SEARCH",
         Mode::Switch => "ROOMS",
         Mode::Quit => "QUIT",
+        Mode::Help => "HELP",
         Mode::Members | Mode::MemberSearch => "MEMBERS",
+        Mode::Inspect => "MESSAGE",
         _ if a.room_focus => "ROOMS",
         _ => "NORMAL",
     };
+    let rule = if t.ascii { "-" } else { "─" };
     let demo = if a.demo { "DEMO " } else { "" };
     let unread = if !a.direct && a.mode == Mode::Normal {
         r.unread_count(&r.notifications())
@@ -151,7 +154,17 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
     let tag = format!("{badge} {demo}{} ", a.state);
     let left = width.saturating_sub(tag.len() as u16);
     if !a.direct && a.mode != Mode::Compose {
-        row(f, side, 0, left, format!(" # {}", r.name), bold);
+        let count = format!(
+            "   {} member{}",
+            r.roster.len(),
+            if r.roster.len() == 1 { "" } else { "s" }
+        );
+        let show_count = !r.roster.is_empty() && r.name.width() + count.len() + 4 < left as usize;
+        let title = Line::from(vec![
+            Span::styled(format!(" # {}", r.name), bold),
+            Span::styled(if show_count { count } else { String::new() }, dim),
+        ]);
+        f.render_widget(Paragraph::new(title), Rect::new(side, 0, left, 1));
         row(f, side + left, 0, width - left, tag, accent);
     }
     if a.direct {
@@ -229,12 +242,14 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         }
         .into()
     } else {
-        let follow = if r.paused {
-            format!("+{} G live", r.unread.len())
+        let identity = format!("{}#{}", fit(&r.nick, 8).trim(), short(&r.me));
+        let shortcuts = if a.room_focus {
+            "Enter open  b notifications  ? help"
+        } else if w < 72 {
+            "i write  b notifications  ? help"
         } else {
-            "follow".into()
+            "m members  / search  I identity  b notifications  ? help"
         };
-        let shortcuts = "i write  m members  I identity  b notifications  ? help";
         let hint = if r.pending {
             "pending"
         } else if r.receipt.starts_with("unknown") || r.receipt.starts_with("failed") {
@@ -243,30 +258,31 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             &a.note
         } else if a.mode == Mode::Compose {
             "Enter send  ^N newline  Esc keep"
+        } else if a.mode == Mode::Switch {
+            "Type to filter  Enter open  Esc close"
+        } else if a.mode == Mode::Search {
+            "Enter find  Esc cancel"
+        } else if matches!(a.mode, Mode::Inspect | Mode::Help) {
+            "j/k scroll  Esc close"
         } else if !r.receipt.is_empty() {
             &r.receipt
+        } else if a.direct {
+            "i write  R refresh  a invite  Esc room"
         } else {
-            if a.direct {
-                "i write  R refresh  a invite  Esc room"
-            } else if a.mode == Mode::Normal {
-                shortcuts
-            } else {
-                "i write  m members  I identity  ? help"
-            }
+            shortcuts
         };
-        let full = format!(
-            " {mode}  {}#{}  {follow}  {hint}",
-            fit(&r.nick, 8).trim(),
-            short(&r.me)
-        );
-        if full.width() <= w as usize || hint != shortcuts {
-            full
-        } else if r.paused {
-            format!(" {follow}  b notifications  ? help")
-        } else if w >= 64 {
-            format!(" {mode}  {hint}")
+        let follow = if r.paused {
+            format!("+{} G live  ", r.unread.len())
         } else {
-            format!(" {mode}  i write  b notifications  ? help")
+            String::new()
+        };
+        let full = format!(" {mode}  {identity}   {follow}{hint}");
+        if full.width() <= w as usize {
+            full
+        } else if !follow.is_empty() && hint == shortcuts {
+            format!(" {follow}b notifications  ? help")
+        } else {
+            format!(" {mode}  {follow}{hint}")
         }
     };
     let status = if t.ascii {
@@ -279,8 +295,8 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
     let ed = if search { &a.input } else { &r.draft };
     let prefix = match a.mode {
         Mode::MemberSearch => " Find member > ".into(),
-        Mode::Search => "/ loaded: ".into(),
-        Mode::Switch => "Room: ".into(),
+        Mode::Search => " Find text > ".into(),
+        Mode::Switch => " Find room > ".into(),
         _ if a.direct => format!(" DM {} > ", short(&r.roster[1].1)),
         _ => format!(" {} > ", fit(&r.name, 14.min(width as usize / 4)).trim()),
     };
@@ -309,6 +325,18 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             bottom + (cy - first) as u16,
         ))
     }
+    if !search && a.mode == Mode::Normal && ed.text.is_empty() {
+        let hint = if a.room_focus {
+            "Tab to return to chat"
+        } else if a.direct {
+            "i  Write a direct message"
+        } else if r.messages.is_empty() || width < 50 {
+            "i  Write a message"
+        } else {
+            "i  Write a message    r  Reply"
+        };
+        row(f, side + pw, bottom, width - pw, hint, dim);
+    }
     let mut end = bottom;
     if !search && let Some((_, preview)) = &r.reply {
         end -= 1;
@@ -320,6 +348,10 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             format!(" ^U detach | {preview}"),
             accent,
         )
+    }
+    if h >= 13 {
+        end -= 1;
+        row(f, side, end, width, rule.repeat(width as usize), dim);
     }
     let nw = if w >= 95 { 14 } else { 11 };
     let indent = 9 + nw;
@@ -406,10 +438,15 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             offset += fragment;
         }
     }
+    let gap = if !r.paused && !r.messages.is_empty() {
+        space.saturating_sub(timeline.len().saturating_sub(offset))
+    } else {
+        0
+    };
     for (j, (_, line, active)) in timeline.into_iter().skip(offset).take(space).enumerate() {
         f.render_widget(
             Paragraph::new(line).style(if active { selected } else { normal }),
-            Rect::new(side, j as u16 + 1, width, 1),
+            Rect::new(side, (gap + j) as u16 + 1, width, 1),
         )
     }
     if r.messages.is_empty() {
@@ -418,7 +455,11 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             side,
             2,
             width,
-            if a.state == "unavailable" {
+            if !a.direct && a.state == "connecting" {
+                " Loading room history..."
+            } else if !a.direct && a.state == "stale" {
+                " Retrying history automatically..."
+            } else if a.state == "unavailable" {
                 " Check riverctl --version and profile"
             } else if matches!(a.state, "live" | "snapshot") {
                 " No messages loaded"
@@ -521,6 +562,13 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
     };
     row(f, side, 1, width, format!(" {title}    {close}"), accent);
     let max = end as usize - 2;
+    if items.is_empty() {
+        let empty = match a.mode {
+            Mode::Switch => " No matching rooms. Try another name.",
+            _ => " No message selected.",
+        };
+        row(f, side, 2, width, empty, dim);
+    }
     let skip = if matches!(a.mode, Mode::Switch | Mode::Members | Mode::MemberSearch) {
         items
             .iter()

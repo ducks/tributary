@@ -263,7 +263,7 @@ pub struct App {
     pub generation: u64,
     pub retry: Option<u64>,
     pub attempts: u32,
-    pub overlap: Option<u64>,
+    pub history_due: Option<u64>,
     pub bad: usize,
     pub overlay: usize,
     pub member_cursor: usize,
@@ -272,7 +272,14 @@ pub struct App {
     pub gap: bool,
     pub narrow: bool,
 }
+const HISTORY_FAILED: &str = "History delayed • retrying automatically";
+
 impl App {
+    // Preserve an earlier check requested by a send or a malformed stream frame.
+    fn schedule_history(&mut self, due: u64) {
+        self.history_due = Some(self.history_due.map_or(due, |t| t.min(due)));
+    }
+
     pub fn room(&self) -> &Room {
         &self.rooms[self.open]
     }
@@ -352,7 +359,7 @@ impl App {
             .collect()
     }
     pub fn retry_later(&mut self, now: u64, jitter: u64, f: Failure) {
-        self.overlap = None;
+        self.history_due = None;
         if f.permanent() {
             self.retry = None;
             self.state = "unavailable";
@@ -377,7 +384,7 @@ impl App {
             }
             if self.room().key == e.room {
                 self.note.clear();
-                self.overlap = Some(now + if unknown { 0 } else { 1000 })
+                self.schedule_history(now + if unknown { 0 } else { 1000 })
             }
             return;
         }
@@ -408,6 +415,12 @@ impl App {
                     self.active().apply(c, Some(t))
                 }
                 if self.retry.is_none() && self.state != "unavailable" {
+                    // A subscribed process can remain alive while missing messages.
+                    // Count from completion so slow reads never pile up.
+                    self.schedule_history(now + 30_000);
+                    if self.note == HISTORY_FAILED || self.note.ends_with(" malformed • resync") {
+                        self.note.clear();
+                    }
                     self.state = "live";
                     if self.attempts > 0 && self.note.is_empty() && self.room().receipt.is_empty() {
                         self.note = "refreshed • recent only".into()
@@ -418,13 +431,16 @@ impl App {
             Ok(Data::Bad) => {
                 self.bad += 1;
                 self.note = format!("{} malformed • resync", self.bad);
-                self.overlap.get_or_insert(now + 1500);
+                self.schedule_history(now + 1500);
                 self.state = "stale"
             }
             Err(f) if matches!(e.job, Job::Stream) => self.retry_later(now, jitter, f),
             Err(_) if matches!(e.job, Job::History(_)) => {
-                self.state = "stale";
-                self.note = "history failed • R retry".into()
+                if self.retry.is_none() && self.state != "unavailable" {
+                    self.state = "stale";
+                    self.note = HISTORY_FAILED.into();
+                    self.schedule_history(now + 15_000);
+                }
             }
             Err(_) => self.note = "identity or roster unavailable • R".into(),
             _ => (),

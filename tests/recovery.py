@@ -127,6 +127,8 @@ def recovery(d, base, cli, key, alice, bob):
     assert {r["owner_key"] for r in cli(2, "room", "list")} == {key, target}
     second = cli(2, "identity", "whoami", target)["verifying_key"]
     assert second != alice
+    post = uuid.uuid4().hex[:12]
+    cli(3, "message", "send", key, "--", post)
     saved, extra = backup(key), backup(target, True)
     os.rename(original, Path(d, "retired"))
     assert "No rooms" in identity(fresh, "list")
@@ -137,7 +139,9 @@ def recovery(d, base, cli, key, alice, bob):
         t.send("r")
         t.wait("Import into")
         t.send(str(saved) + "\r")
-        t.wait("Member matches backup", 150)
+        t.wait(post, 150)
+        t.send("I")
+        t.wait("Member matches backup")
         t.wait(alice)
         assert b"BEGIN RIVER" not in t.raw
         t.esc()

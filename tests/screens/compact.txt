@@ -1,0 +1,10 @@
+ # Builders   5 members      b[1] DEMO live
+  01:34 Eliška      The anchor survived the
+                    resize too.
+  01:37 Lin#8qbHb   ↳ Eliška: The anchor
+                    survived the resize too
+                    Thanks for checking!
+> 01:39 Sven        @Ada can you try a reply
+                    from the terminal?
+ Builders > i  Write a message
+ NORMAL  i write  b notifications  ? help

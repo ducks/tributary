@@ -1,4 +1,4 @@
- # Builders                               DEMO reconnecting
+ # Builders   5 members                   DEMO reconnecting
 
  Waiting for history | R retry
 
@@ -11,6 +11,6 @@
 
 
 
-
- Builders >
- NORMAL  Ada#4vJ9J  follow  re-key • refreshing
+────────────────────────────────────────────────────────────
+ Builders > i  Write a message
+ NORMAL  Ada#4vJ9J   re-key • refreshing

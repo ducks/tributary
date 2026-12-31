@@ -1,4 +1,4 @@
-  Tributary       │ # Builders                                        DEMO live
+  Tributary       │ # Builders   5 members                            DEMO live
                   │ Keys    Esc close
   CHANNELS  3     │ Tab       channels and DMs / chat
  >* Builders      │ j k       move   •   g G   first / live
@@ -17,8 +17,8 @@
                   │ R         reconnect    Ctrl-L redraw
                   │ q         quit   •   Ctrl-C   exit now
                   │ DEMO      + incoming   •   D drop + recover
-                  │
+                  │─────────────────────────────────────────────────────────────
                   │ ^U detach | Sven: @Ada can you try a reply from the terminal
                   │ Builders > Čau!
   Tab  Browse     │              hello
- NORMAL  Ada#4vJ9J  follow  i write  m members  I identity  ? help
+ HELP  Ada#4vJ9J   j/k scroll  Esc close

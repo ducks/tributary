@@ -1,4 +1,5 @@
  ROOM Builders#gBxS1 as Ada DEMO
+
   01:30 Sven        No duplicates on my side. 🚀  👍  3
   01:32 Lin#GgBaC   I switched back and the draft was still
                     there. (edited)
@@ -8,9 +9,8 @@
                     Thanks for checking!
 > 01:39 Sven        @Ada can you try a reply from the
                     terminal?
-
-
+────────────────────────────────────────────────────────────
  ^U detach | Sven: @Ada can you try a reply from the termina
  Builders > Čau!
               hello
- INSERT  Ada#4vJ9J  follow  Enter send  ^N newline  Esc keep
+ INSERT  Ada#4vJ9J   Enter send  ^N newline  Esc keep

@@ -316,6 +316,15 @@ def inside(ns, d, mode):
         assert m["reply_to"]["message_id"] == mid and m["author_verifying_key"] == alice
         print("Bob verified reply", file=sys.stderr)
         pid = t.interrupt_stream()
+        # A stopped child is still alive. Check two successive backfills so
+        # the one-off history check after a send cannot mask a stalled feed.
+        for _ in range(2):
+            silent = uuid.uuid4().hex[:12]
+            cli(3, "message", "send", key, "--", silent)
+            t.wait(silent, 100)
+            require(t.stream_pid() == pid, "Expected the same suspended stream")
+            require(t.text().count(silent) == 1, "Duplicate backfill")
+        print("Silent stream caught up twice", file=sys.stderr)
         cli(3, "message", "send", key, "--", gap)
         os.kill(pid, signal.SIGKILL)
         t.wait("reconnecting")

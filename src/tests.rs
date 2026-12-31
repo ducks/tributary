@@ -36,6 +36,64 @@ fn replay_and_stale_snapshots() {
     assert_eq!(r.messages[0].text, "new");
 }
 #[test]
+fn periodic_history_retries_and_preserves_the_reading_position() {
+    let mut a = App::demo();
+    a.demo = false;
+    let key = a.room().key.clone();
+    let generation = a.generation;
+    let event = |result| ResultEvent {
+        generation,
+        room: key.clone(),
+        job: Job::History(0),
+        result,
+    };
+    a.active().pick(1, false);
+    let selected = a.room().selected.clone();
+    let n = a.room().messages.len();
+    let latest = msg(-987654321, i64::MAX);
+    let history = || event(Ok(Data::History(0, vec![Change::Post(latest.clone())])));
+    a.receive(event(Err(Failure::Timeout)), 100, 0);
+    assert_eq!(a.state, "stale");
+    assert_eq!(a.history_due.take(), Some(15_100));
+    a.receive(history(), 15_200, 0);
+    assert_eq!(a.state, "live");
+    assert!(a.note.is_empty());
+    assert_eq!(a.history_due.take(), Some(45_200));
+    a.receive(history(), 45_300, 0);
+    assert_eq!(a.history_due, Some(75_300));
+    assert_eq!(a.room().messages.len(), n + 1);
+    assert_eq!(a.room().unread.len(), 1);
+    assert_eq!(a.room().selected, selected);
+    a.reduce(Action::Bottom);
+    assert_eq!(a.room().selected, latest.id);
+    assert!(a.room().unread.is_empty());
+}
+
+#[test]
+fn history_deadline_respects_earlier_checks_and_disconnects() {
+    let mut a = App::demo();
+    let key = a.room().key.clone();
+    let generation = a.generation;
+    let history = || ResultEvent {
+        generation,
+        room: key.clone(),
+        job: Job::History(0),
+        result: Ok(Data::History(0, Vec::new())),
+    };
+    a.history_due = Some(1500);
+    a.receive(history(), 1000, 0);
+    assert_eq!(a.history_due, Some(1500));
+    a.retry_later(1200, 0, Failure::Exited(1));
+    a.receive(history(), 1300, 0);
+    assert_eq!(a.history_due, None);
+    assert_eq!(a.state, "reconnecting");
+    a.retry_later(1400, 0, Failure::Unavailable);
+    a.receive(history(), 1500, 0);
+    assert_eq!(a.history_due, None);
+    assert_eq!(a.state, "unavailable");
+}
+
+#[test]
 fn anchors_unread_and_retention() {
     let mut r = Room::default();
     for i in 1..401 {
@@ -189,11 +247,14 @@ fn screen_with_sidebar(a: &App, name: &str, w: u16, h: u16, sidebar: &workspace:
 fn layouts() {
     let mut a = App::demo();
     screen(&a, "wide", 120, 36);
+    screen(&a, "compact", 44, 10);
+    screen(&a, "chat", 80, 24);
     a.reduce(Action::Focus);
     screen(&a, "normal", 80, 24);
     a.reduce(Action::Compose(true));
     a.reduce(Action::Paste("Čau!\n  hello".into()));
     screen(&a, "narrow", 60, 16);
+    screen(&a, "reply", 80, 24);
     a.reduce(Action::Escape);
     a.reduce(Action::Search);
     screen(&a, "search", 80, 24);
@@ -247,7 +308,6 @@ fn direct_layout_and_routing() {
         pool: Pool::default(),
         client: None,
         started: 0,
-        second: false,
     };
     let mut w = workspace::Workspace::default();
     c.app.open = 1;
@@ -330,7 +390,6 @@ fn inbox_replay_navigation_and_read_state() {
         pool: Pool::default(),
         client: None,
         started: 0,
-        second: false,
     };
     let mut desk = workspace::Workspace::default();
     c.app.simulate("First draft", true, None);

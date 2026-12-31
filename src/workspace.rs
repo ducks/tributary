@@ -15,17 +15,22 @@ use crossterm::event::{Event, KeyCode, KeyModifiers};
 use ratatui::{
     Frame,
     style::{Modifier, Style},
+    text::Line,
     widgets::Paragraph,
 };
 use std::{
     collections::HashMap,
     thread::{self, JoinHandle},
 };
+enum JoinKind {
+    New,
+    Restore,
+}
 enum Reply {
     Incoming(String, Result<crate::inbox::Index>),
     Text(Result<Report>),
     Invited(Result<()>),
-    Joined(Result<(String, Vec<wire::Listing>)>, String),
+    Joined(Result<(String, Vec<wire::Listing>)>, String, JoinKind),
     Read(Route, Result<Vec<Msg>>),
     Sent(Route, u64, u64, Result<String>),
 }
@@ -62,6 +67,7 @@ pub struct Workspace {
     panel: Panel,
     field: Editor,
     info: String,
+    restores: HashMap<String, String>,
     scroll: usize,
     review_visible: bool,
     pub allowed: bool,
@@ -176,11 +182,18 @@ impl Workspace {
                         self.exports.insert(pair);
                     }
                 }
-                Reply::Joined(Err(e), msg) => {
+                Reply::Joined(Err(e), msg, _) => {
                     self.info = format!("{msg}\n{e}");
                     self.panel = Panel::Identity
                 }
-                Reply::Joined(Ok((key, rooms)), msg) => {
+                Reply::Joined(Ok((key, rooms)), msg, kind) => {
+                    if !rooms.iter().any(|r| r.owner_key == key) {
+                        self.panel = Panel::Identity;
+                        self.info = format!(
+                            "{msg}\nRoom missing from profile. Check membership before retrying."
+                        );
+                        return true;
+                    }
                     for r in rooms {
                         if !c.app.rooms.iter().any(|old| old.key == r.owner_key) {
                             c.app.rooms.push(Room::new(r.owner_key, &r.name))
@@ -192,11 +205,19 @@ impl Workspace {
                         c.app.highlight = i;
                         c.app.mode = Mode::Normal;
                         self.current = None;
-                        self.panel = Panel::Identity;
-                        self.info = msg;
-                        c.connect(now)
-                    } else {
-                        self.info = "Refresh membership before retrying.".into()
+                        c.app.room_focus = false;
+                        c.connect(now);
+                        match kind {
+                            JoinKind::New => {
+                                self.panel = Panel::Identity;
+                                self.info = msg;
+                            }
+                            JoinKind::Restore => {
+                                self.restores.insert(key, msg);
+                                self.panel = Panel::Closed;
+                                self.info.clear();
+                            }
+                        }
                     }
                 }
                 Reply::Sent(k, attempt, rev, result) => {
@@ -407,16 +428,16 @@ impl Workspace {
         }
         let r = c.app.room();
         let mut text = format!(
-            "IDENTITY   {}   Esc back\nProfile {}\n",
+            "IDENTITY    {}\nProfile  {}\n",
             if c.app.demo { "DEMO" } else { "River" },
             label(profile(c))
         );
         if !r.key.is_empty() {
             text += &format!(
-                "{}   Owner {}\nPosting as {}   Member {}\n",
+                "Room     {}    Posting as {}\nOwner    {}\nMember   {}\n",
                 r.name,
-                r.key,
                 r.nick,
+                r.key,
                 if r.me.is_empty() { "unverified" } else { &r.me }
             );
         }
@@ -428,9 +449,21 @@ impl Workspace {
             };
         }
         let prompt = match &self.panel {
-            Panel::Identity => {
-                "l list   b backup   r restore   c private room   C public room\nBrowser access? Export each room first. No key? Ask for a fresh invitation.\nSelect a DM invite or Freenet link and press a to review.\n? recovery help   j/k scroll   q quit"
-            }
+            Panel::Identity if r.key.is_empty() => concat!(
+                "\nNo rooms yet\n",
+                "  r   Restore a room from a River backup\n",
+                "  c   Create a private room\n",
+                "  C   Create a public room\n",
+                "  D   Try the offline demo\n\n",
+                "Coming from the browser? Use Back up identity in the room's member list."
+            ),
+            Panel::Identity => concat!(
+                "\nRoom identity\n",
+                "  b   Back up this room      r   Restore another room\n",
+                "  l   List identities        ?   Recovery help\n\n",
+                "Create a room\n",
+                "  c   Private                C   Public"
+            ),
             Panel::Backup => WARNING,
             Panel::Restore => {
                 "Import into this profile via stdin. Adds one room and contacts the node. Existing identities stay. Prefer a new profile."
@@ -470,8 +503,12 @@ impl Workspace {
         if matches!(self.panel, Panel::Backup | Panel::Restore) {
             text += "\nAbsolute file path, Enter confirms"
         }
-        if r.key.is_empty() {
-            text += "\nNo rooms. Press D for the offline demo."
+        if self.panel == Panel::Identity
+            && self.info.is_empty()
+            && self.worker.is_none()
+            && let Some(report) = self.restores.get(&r.key)
+        {
+            text += &format!("\n\nRestore report\n{report}");
         }
         if c.app.demo {
             text += "\nSIMULATION · missing backup · no disk writes"
@@ -479,7 +516,12 @@ impl Workspace {
         if self.worker.is_some() {
             text += "\nWorking… Esc cancels"
         }
-        text += &format!("\n{}\n{}", self.info, self.field.text);
+        if !self.info.is_empty() {
+            text += &format!("\n\n{}", self.info);
+        }
+        if self.panel != Panel::Identity {
+            text += &format!("\n{}", self.field.text);
+        }
         let lines = wrap(&text, area.width as usize - 2);
         let max = area.height as usize - 1;
         self.review_visible = lines.len() <= max;
@@ -509,16 +551,35 @@ impl Workspace {
         let lines = lines
             .iter()
             .skip(start)
-            .map(|s| format!(" {s}"))
-            .collect::<Vec<_>>()
-            .join("\n");
+            .take(max)
+            .enumerate()
+            .map(|(i, s)| {
+                let heading = start + i == 0
+                    || matches!(
+                        s.as_str(),
+                        "No rooms yet" | "Room identity" | "Create a room" | "Restore report"
+                    );
+                let line = Line::from(format!(" {s}"));
+                if heading {
+                    line.style(Style::default().fg(t.accent).add_modifier(Modifier::BOLD))
+                } else {
+                    line
+                }
+            })
+            .collect::<Vec<_>>();
         f.render_widget(
             Paragraph::new(lines).style(Style::default().fg(t.text)),
             area,
         );
         f.render_widget(
-            Paragraph::new(" Enter confirm    Esc back    Ctrl-C exit")
-                .style(Style::default().fg(t.accent).add_modifier(Modifier::BOLD)),
+            Paragraph::new(match self.panel {
+                _ if self.worker.is_some() => " Esc cancel    Ctrl-C exit",
+                Panel::Identity if r.key.is_empty() => " r restore   j/k scroll   q quit",
+                Panel::Identity => " Esc open chat    j/k scroll    q quit",
+                Panel::Invite(_) | Panel::Accept(_, _) => " y confirm    Esc back",
+                _ => " Enter confirm    Esc back    Ctrl-C exit",
+            })
+            .style(Style::default().fg(t.accent).add_modifier(Modifier::BOLD)),
             ratatui::layout::Rect::new(0, area.height - 1, area.width, 1),
         );
     }
@@ -710,6 +771,7 @@ impl Workspace {
                         return Reply::Joined(
                             s.rooms().map(|rows| (k.clone(), rows)),
                             report.text.clone(),
+                            JoinKind::Restore,
                         );
                     }
                     Reply::Text(result)
@@ -970,7 +1032,8 @@ fn join(s: &Service, key: Result<String>) -> Reply {
         Ok(k) => Reply::Joined(
             s.rooms().map(|rows| (k, rows)),
             "Joined. Back up this room identity now (b). Esc dismisses.".into(),
+            JoinKind::New,
         ),
-        Err(e) => Reply::Joined(Err(e), String::new()),
+        Err(e) => Reply::Joined(Err(e), String::new(), JoinKind::New),
     }
 }

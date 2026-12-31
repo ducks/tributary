@@ -1,0 +1,24 @@
+  Tributary       │ ROOM Builders#gBxS1 as Ada DEMO
+                  │  01:21 Sven        Příliš žluťoučký kůň úpěl ďábelské ódy.
+  CHANNELS  3     │  01:23 Lin#GgBaC   Åsa kör testet på nytt. Tack!
+ >* Builders      │  01:25 Eliška      Here’s the small reproducer.
+ #  Placeville    │  01:27 Lin#8qbHb   fn main() {
+ #  General       │                        let rooms = ["north", "south"];
+                  │                        for room in rooms {
+  DMs  0          │                            println!("{room}");
+  M  Find member  │                        }
+                  │                    }
+                  │  01:30 Sven        No duplicates on my side. 🚀  👍  3
+                  │  01:32 Lin#GgBaC   I switched back and the draft was still
+                  │                    there. (edited)
+                  │  01:34 Eliška      The anchor survived the resize too.
+                  │  01:37 Lin#8qbHb   ↳ Eliška: The anchor survived the resize
+                  │                    too
+                  │                    Thanks for checking!
+                  │> 01:39 Sven        @Ada can you try a reply from the
+                  │                    terminal?
+                  │─────────────────────────────────────────────────────────────
+                  │ ^U detach | Sven: @Ada can you try a reply from the terminal
+                  │ Builders > Čau!
+  Tab  Browse     │              hello
+ INSERT  Ada#4vJ9J   Enter send  ^N newline  Esc keep

@@ -51,7 +51,6 @@ struct Controller {
     pool: Pool,
     client: Option<Client>,
     started: u64,
-    second: bool,
 }
 impl Controller {
     fn launch(&mut self, job: Job, now: u64) {
@@ -72,10 +71,9 @@ impl Controller {
         self.pool.cancel_reads();
         self.app.generation += 1;
         self.app.retry = None;
-        self.app.overlap = None;
+        self.app.history_due = (!self.app.native).then_some(now + 15_000);
         self.app.note.clear();
         self.started = now;
-        self.second = self.app.native;
         if self.app.demo {
             self.app.state = "live";
             return;
@@ -127,12 +125,11 @@ impl Controller {
         if !self.pool.history_busy()
             && self.app.retry.is_none()
             && self.app.state != "unavailable"
-            && ((!self.second && now >= self.started + 15000)
-                || self.app.overlap.is_some_and(|t| now >= t))
+            && self.app.history_due.is_some_and(|t| now >= t)
         {
-            self.second = true;
-            self.app.overlap = None;
-            self.launch(Job::History(self.app.room().clock), now)
+            self.app.history_due = None;
+            self.launch(Job::History(self.app.room().clock), now);
+            dirty = true;
         }
         dirty
     }
@@ -267,7 +264,6 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         pool,
         client,
         started: 0,
-        second: false,
     };
     let mut desk = workspace::Workspace::new(
         args.allow_dm_argv,

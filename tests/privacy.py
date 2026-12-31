@@ -94,6 +94,27 @@ with tempfile.TemporaryDirectory() as home:
         t.esc()
         t.quit()
     del os.environ["HANG"]
+    invalid = root / "invalid"
+    invalid.write_bytes(b"incomplete")
+    with Session(*args) as t:
+        t.wait("[y/N]")
+        t.send("y\r")
+        t.wait("split frame", 6)
+        t.send("Ir")
+        t.wait("Import into")
+        t.send(str(invalid) + "\r")
+        t.wait("Invalid or incomplete River backup", 6)
+        assert "IDENTITY" in t.text()
+        t.send("r")
+        t.wait("Import into")
+        t.send(str(backup) + "\r")
+        t.wait("split frame", 10)
+        assert "IDENTITY" not in t.text()
+        t.send("I")
+        t.wait("Member matches backup", 6)
+        assert token.splitlines()[1] not in t.raw
+        t.esc()
+        t.quit()
     (root / "tributary").mkdir()
     (root / "tributary/config.toml").write_text(f'[profiles]\nlab = "{home}"\n')
     for name, ok in [("lab", True), ("missing", False)]:

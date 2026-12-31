@@ -1,4 +1,4 @@
-  Tributary       │ # Builders                                 DEMO unavailable
+  Tributary       │ # Builders   5 members                     DEMO unavailable
                   │
   CHANNELS  3     │ Check riverctl --version and profile
  >  Builders      │
@@ -19,6 +19,6 @@
                   │
                   │
                   │
-                  │
-  Tab  Browse     │ Builders >
- NORMAL  Ada#4vJ9J  follow  Check riverctl and profile • R retry
+                  │─────────────────────────────────────────────────────────────
+  Tab  Browse     │ Builders > i  Write a message
+ NORMAL  Ada#4vJ9J   Check riverctl and profile • R retry

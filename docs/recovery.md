@@ -13,7 +13,7 @@ Tributary accepts the native format produced by the tested CLI. The web-to-CLI t
 1. Keep your original profile and backup untouched. Choose a fresh, private directory. Verify that the configured CLI and node are the ones you intend to trust. Reads can update River state.
 2. Start with `tributary --river-config-dir $fresh`. Approve the displayed profile and endpoint. In an empty profile the Identity view opens automatically. Otherwise press **I**.
 3. Press **r**, enter the absolute file path, and press Enter. Import contacts the node and changes that profile. Esc can stop a running operation. Check membership after any interruption before doing anything else.
-4. Compare the displayed owner and member keys with your original records. Matching a key embedded in the file only proves consistency with that file. Check room access and history separately. A failed history read may simply mean the node is offline.
+4. After import, Tributary opens the room and loads its history. Press **Shift+I** to review the restore report. Compare the displayed owner and member keys with your original records. Matching a key embedded in the file only proves consistency with that file. Check room access and history separately. A failed history read may simply mean the node is offline.
 5. Repeat for the other rooms in the same new profile. Start with that profile again when you want to use it. Tributary never passes the upstream overwrite flag. If a room already exists, use another fresh directory.
 
 The equivalent commands below use Nushell variables. Replace the example paths and public identifiers first. Keep the backup on an encrypted volume. Use an existing private parent for the new profile.

@@ -1,0 +1,36 @@
+{
+  "logical_id": "placeville/flood-1",
+  "entry": "moist/news",
+  "path": "/news/flood-1.html",
+  "revisions": [
+    {
+      "revision": "A",
+      "sequence": 1,
+      "file": "a.html",
+      "bridge": "closed",
+      "contract": "11111111111111111111111111111112",
+      "snapshot": "a.majakka",
+      "sha256": "53f0e88e811caae8f810c19da1d7f44ad67fc317019e588105e38a11bb4571c4",
+      "destination": {
+        "contract": "11111111111111111111111111111112",
+        "path": "/news/flood-1.html"
+      }
+    },
+    {
+      "revision": "B",
+      "sequence": 2,
+      "file": "b.html",
+      "bridge": "open",
+      "contract": "11111111111111111111111111111113",
+      "snapshot": "b.majakka",
+      "sha256": "84e8be840810a932491d26e0c0b344d5ab89676d72f8c818f3b47e336ca5a81d",
+      "destination": {
+        "contract": "11111111111111111111111111111113",
+        "path": "/news/flood-1.html"
+      }
+    }
+  ],
+  "scope": "synthetic, offline",
+  "fingerprint": "83561adb398fd87f8e7ed8331bff2fcb945733cc3012879cb9fab07928667062",
+  "directory_contract": "11111111111111111111111111111114"
+}

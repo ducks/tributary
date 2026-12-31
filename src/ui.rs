@@ -187,6 +187,8 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             "DEMO"
         } else if a.outdated {
             "read"
+        } else if a.native {
+            "native"
         } else if a.protected[usize::from(r.reply.is_some())] {
             "stdin"
         } else if a.allow {
@@ -234,7 +236,11 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         } else {
             "follow".into()
         };
-        let shortcuts = "i write  m members  I identity  b notifications  ? help";
+        let shortcuts = if a.native {
+            "i send  R snapshot  gaps possible  CLI for DMs"
+        } else {
+            "i write  m members  I identity  b notifications  ? help"
+        };
         let hint = if r.pending {
             "pending"
         } else if r.receipt.starts_with("unknown") || r.receipt.starts_with("failed") {
@@ -731,6 +737,7 @@ fn render_sidebar(f: &mut Frame, bar: &Sidebar, width: u16, t: Theme, compact: b
         );
         if items.is_empty() {
             let hint = match bar.status {
+                "CLI only" => "  CLI only",
                 "Checking DMs" => "  Loading...",
                 "DM check failed" => "  Unavailable",
                 _ => "  M  Find member",

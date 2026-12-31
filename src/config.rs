@@ -11,6 +11,15 @@ use std::{env, fs, path::PathBuf};
     about = "Keyboard River client. Try --demo without a profile."
 )]
 pub struct Args {
+    /// Backend. Native requires the native feature and isolated Berth lab
+    #[arg(long, value_parser=["cli","native"],default_value="cli")]
+    pub transport: String,
+    /// Expected full member key for the native lab
+    #[arg(long)]
+    pub member: Option<String>,
+    /// Private Berth test protocol (native feature only)
+    #[arg(long,value_parser=["session","accept","contention"],hide=true)]
+    pub lab: Option<String>,
     /// Write shell completions and exit without loading a profile
     #[arg(long,value_parser=["bash","fish","zsh","powershell","elvish","nushell"],exclusive=true)]
     pub completions: Option<String>,

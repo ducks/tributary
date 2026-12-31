@@ -122,6 +122,9 @@ impl Workspace {
         if self.opening.is_some() && self.finish_open(c, now) {
             return true;
         }
+        if c.app.native {
+            return false;
+        }
         if c.app.room().identity_changed
             && c.app.mode == Mode::Normal
             && !self.panel()
@@ -820,6 +823,23 @@ impl Workspace {
         use Action::*;
         if matches!(a, Exit) {
             return true;
+        }
+        if c.app.native
+            && matches!(
+                a,
+                Notifications
+                    | Members
+                    | FindMember
+                    | Identity
+                    | Direct
+                    | Invite
+                    | Accept
+                    | Compose(true)
+                    | Mentions
+            )
+        {
+            c.app.note = "Native snapshots only • use --transport cli".into();
+            return false;
         }
         if self.opening.is_some() {
             if matches!(a, Escape | Quit) {

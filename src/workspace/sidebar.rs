@@ -132,7 +132,9 @@ impl Workspace {
         peers.sort_by_key(|(at, room, key, _)| (*at, *room, *key));
         bar.entries
             .extend(peers.into_iter().map(|(_, _, _, entry)| entry));
-        if self.checking.is_some() {
+        if c.app.native {
+            bar.status = "CLI only";
+        } else if self.checking.is_some() {
             bar.status = "Checking DMs";
         }
         bar
@@ -250,5 +252,32 @@ impl Workspace {
         };
         self.selection = Some(bar.entries[next.min(bar.entries.len() - 1)].target.clone());
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::App;
+    #[test]
+    fn changed_identity_cannot_open_a_stale_dm_selection() {
+        let mut c = Controller {
+            app: App::demo(),
+            ..Default::default()
+        };
+        let mut desk = Workspace::default();
+        let r = c.app.room();
+        desk.opening = Some(Route {
+            profile: profile(&c).into(),
+            owner: r.key.clone(),
+            me: r.me.clone(),
+            peer: r.roster[1].1.clone(),
+        });
+        c.app.active().me.clear();
+        assert!(!desk.finish_open(&mut c, 10));
+        c.app.active().me = bs58::encode([73; 32]).into_string();
+        assert!(desk.finish_open(&mut c, 20));
+        assert!(desk.current.is_none() && desk.threads.is_empty());
+        assert!(c.app.note.contains("identity"));
     }
 }

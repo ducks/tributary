@@ -4,6 +4,8 @@ River lives in your terminal. Tributary is a keyboard-driven Rust client for Riv
 
 ![Tributary in WezTerm showing the Builders room, a Rust snippet, reactions and a selected message](docs/screenshots/builders.png)
 
+Daily use still goes through riverctl. For the isolated native experiment, benchmark results and offline Placeville fixture, see docs/native-river.md. Run `make lighthouse` with Python 3 alone.
+
 ## Install on Linux
 
 [Visit the download site](https://tributary.getmoist.dev/) or [download the signed Linux archive](https://github.com/ducks/tributary/releases/latest) for x86-64 or ARM64. [Verify it](docs/install.md) and extract it. Inside the folder, run `./tributary --demo` to try it or `./install` to keep it in ~/.local/bin. No Rust, sudo, account or running node is needed for the demo.
@@ -110,7 +112,7 @@ For a separate unprivileged demo with a terminal
 
 See docs/adr-001.md for the transport decision and docs/verification.md for test details. See [the Milestone 2 report](docs/milestone-2.md) for test coverage, limitations and the upstream DM stdin request.
 
-See the [Linux release checks](docs/distribution.md), [native River feasibility study](docs/native-river.md) and [roadmap](ROADMAP.md).
+See the [Linux release checks](docs/distribution.md), [native River experiment and decision](docs/native-river.md) and [roadmap](ROADMAP.md).
 
 ## License
 

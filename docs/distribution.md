@@ -24,3 +24,7 @@ The script verifies provenance, rechecks the binary and library bytes, withholds
 3. Run `sha256sum -c SHA256SUMS` in the artifact directory. Create a fresh version tag at the verified commit and publish the six files together. Download the public assets again and repeat verification. Preserve previous releases for rollback. Check both download links on [the site](https://tributary.getmoist.dev/).
 
 For v20261227.0.0 the signed source was `f20367cc13a460cfe0c1b292e6e41d3afb230ed6`. The optional x86-64 companion comes directly from River. Its version and dynamic dependencies were checked on both bases. The official executable also passed the private two-room recovery lab.
+
+## Native lab exclusion
+
+Keep the default features for all release binaries. The locked dependency inventory includes optional packages. Use `cargo tree --locked -e normal,build` to distinguish the default linkage from `cargo tree --locked -e normal,build --features native`. The latter links LGPL code and embeds contract Wasm. Before any distribution review the exact licenses, notices, corresponding sources, Wasm provenance and a tested user relinking path. The local Nix native-lab output is experimental. Do not include it in the installer or release archives.

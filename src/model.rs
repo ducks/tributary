@@ -181,6 +181,8 @@ impl Room {
                     self.accepted = Some(id)
                 }
             }
+            #[cfg(feature = "native")]
+            Err(Failure::Rejected) => self.receipt = "rejected • draft kept".into(),
             Err(Failure::Unavailable) => self.receipt = "failed • draft kept".into(),
             _ => {
                 self.receipt = "unknown • check history".into();
@@ -244,6 +246,7 @@ pub enum Effect {
 }
 #[derive(Default)]
 pub struct App {
+    pub native: bool,
     pub direct: bool,
     pub exposed: bool,
     pub rooms: Vec<Room>,
@@ -273,6 +276,10 @@ pub struct App {
     pub narrow: bool,
 }
 impl App {
+    fn next_snapshot(&mut self, due: u64) {
+        self.overlap = Some(self.overlap.map_or(due, |pending| pending.min(due)));
+    }
+
     pub fn room(&self) -> &Room {
         &self.rooms[self.open]
     }
@@ -373,7 +380,10 @@ impl App {
         if let Job::Write { attempt, rev, .. } = e.job {
             let unknown = e.result.is_err();
             if let Some(r) = self.rooms.iter_mut().find(|r| r.key == e.room) {
-                r.finish(attempt, rev, e.result)
+                r.finish(attempt, rev, e.result);
+                if self.native && r.receipt == "CLI accepted" {
+                    r.receipt = "accepted • awaiting observation".into()
+                }
             }
             if self.room().key == e.room {
                 self.note.clear();
@@ -408,7 +418,15 @@ impl App {
                     self.active().apply(c, Some(t))
                 }
                 if self.retry.is_none() && self.state != "unavailable" {
-                    self.state = "live";
+                    self.state = if self.native {
+                        self.next_snapshot(now + 30_000);
+                        if self.note == "Snapshot delayed • retrying" {
+                            self.note.clear();
+                        }
+                        "snapshot • gaps possible"
+                    } else {
+                        "live"
+                    };
                     if self.attempts > 0 && self.note.is_empty() && self.room().receipt.is_empty() {
                         self.note = "refreshed • recent only".into()
                     }
@@ -422,6 +440,19 @@ impl App {
                 self.state = "stale"
             }
             Err(f) if matches!(e.job, Job::Stream) => self.retry_later(now, jitter, f),
+            #[cfg(feature = "native")]
+            Err(Failure::Rejected) if self.native => {
+                self.state = "unavailable";
+                self.note =
+                    "Check full membership keys • encrypted rooms need --transport cli".into();
+            }
+            Err(_) if self.native && matches!(e.job, Job::History(_)) => {
+                if self.state != "unavailable" && self.retry.is_none() {
+                    self.state = "stale";
+                    self.note = "Snapshot delayed • retrying".into();
+                    self.next_snapshot(now + 15_000);
+                }
+            }
             Err(_) if matches!(e.job, Job::History(_)) => {
                 self.state = "stale";
                 self.note = "history failed • R retry".into()

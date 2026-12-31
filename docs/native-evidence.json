@@ -1,0 +1,283 @@
+{
+  "scope": "private Berth, Linux x86_64, transport only",
+  "date_utc": "2026-12-31",
+  "riverctl": "0.2.38",
+  "riverctl_sha256": "316bb0d9314e68e5db5f2f109fd5ccd88024f1be4548e8feb5cc32503e6c85e1",
+  "native_sha256": "ba235e17fea3c223216f76555910ca4c193b8f313661d3a4a1e73b3a5b433edf",
+  "setup_failures_before_stagger": 1,
+  "benchmark": [
+    {
+      "case": "plan",
+      "lanes": 6,
+      "samples": 30,
+      "warmups_per_lane": 1
+    },
+    {
+      "case": "contention",
+      "concurrent_ms": 411,
+      "control_ms": 4,
+      "first_ms": 10006,
+      "read": "ok"
+    },
+    {
+      "backend": "native",
+      "case": "transport",
+      "forward": {
+        "destination": {
+          "contract": "11111111111111111111111111111112",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "05ea7d3843265f27a32e3e0295f9011aab9cca46633e8e75653886f9d5dd246d",
+        "revision": "A",
+        "sample": 0,
+        "scope": "transport-only",
+        "sequence": 1,
+        "sha256": "53f0e88e811caae8f810c19da1d7f44ad67fc317019e588105e38a11bb4571c4"
+      },
+      "reverse": {
+        "destination": {
+          "contract": "11111111111111111111111111111112",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "201194e6fd8bdf686767e03f73ca5c15876e93e0b5363e01c135826d8a67a8d2",
+        "revision": "A",
+        "sample": 1000,
+        "scope": "transport-only",
+        "sequence": 1,
+        "sha256": "53f0e88e811caae8f810c19da1d7f44ad67fc317019e588105e38a11bb4571c4"
+      }
+    },
+    {
+      "backend": "cli",
+      "case": "transport",
+      "forward": {
+        "destination": {
+          "contract": "11111111111111111111111111111112",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "05ea7d3843265f27a32e3e0295f9011aab9cca46633e8e75653886f9d5dd246d",
+        "revision": "A",
+        "sample": 0,
+        "scope": "transport-only",
+        "sequence": 1,
+        "sha256": "53f0e88e811caae8f810c19da1d7f44ad67fc317019e588105e38a11bb4571c4"
+      },
+      "reverse": {
+        "destination": {
+          "contract": "11111111111111111111111111111112",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "201194e6fd8bdf686767e03f73ca5c15876e93e0b5363e01c135826d8a67a8d2",
+        "revision": "A",
+        "sample": 1000,
+        "scope": "transport-only",
+        "sequence": 1,
+        "sha256": "53f0e88e811caae8f810c19da1d7f44ad67fc317019e588105e38a11bb4571c4"
+      }
+    },
+    {
+      "backend": "native",
+      "case": "transport",
+      "forward": {
+        "destination": {
+          "contract": "11111111111111111111111111111113",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "5d67cc72925e579abe3f126362b7314d5c93a8c3e458f8ded5194dc9d2692dbf",
+        "revision": "B",
+        "sample": 1,
+        "scope": "transport-only",
+        "sequence": 2,
+        "sha256": "84e8be840810a932491d26e0c0b344d5ab89676d72f8c818f3b47e336ca5a81d"
+      },
+      "reverse": {
+        "destination": {
+          "contract": "11111111111111111111111111111113",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "728c0091648aeffd1cee726369bf63eceac7b109c66c5daa5a5cbdd4f394b2a9",
+        "revision": "B",
+        "sample": 1001,
+        "scope": "transport-only",
+        "sequence": 2,
+        "sha256": "84e8be840810a932491d26e0c0b344d5ab89676d72f8c818f3b47e336ca5a81d"
+      }
+    },
+    {
+      "backend": "cli",
+      "case": "transport",
+      "forward": {
+        "destination": {
+          "contract": "11111111111111111111111111111113",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "5d67cc72925e579abe3f126362b7314d5c93a8c3e458f8ded5194dc9d2692dbf",
+        "revision": "B",
+        "sample": 1,
+        "scope": "transport-only",
+        "sequence": 2,
+        "sha256": "84e8be840810a932491d26e0c0b344d5ab89676d72f8c818f3b47e336ca5a81d"
+      },
+      "reverse": {
+        "destination": {
+          "contract": "11111111111111111111111111111113",
+          "path": "/news/flood-1.html"
+        },
+        "entry": "moist/news",
+        "logical_id": "placeville/flood-1",
+        "payload_sha256": "728c0091648aeffd1cee726369bf63eceac7b109c66c5daa5a5cbdd4f394b2a9",
+        "revision": "B",
+        "sample": 1001,
+        "scope": "transport-only",
+        "sequence": 2,
+        "sha256": "84e8be840810a932491d26e0c0b344d5ab89676d72f8c818f3b47e336ca5a81d"
+      }
+    },
+    {
+      "case": "native",
+      "catch_up": {
+        "failures": 0,
+        "median_ms": 10013.798,
+        "n": 30,
+        "p95_ms": 10027.526
+      },
+      "cold": {
+        "failures": 0,
+        "median_ms": 10015.5,
+        "n": 30,
+        "p95_ms": 10028.433
+      },
+      "confirmed": {
+        "failures": 0,
+        "median_ms": 10067.547,
+        "n": 30,
+        "p95_ms": 10170.927
+      },
+      "idle_cpu_pct": 0.0,
+      "peak_kib": 17508,
+      "processes": 36,
+      "warm": {
+        "failures": 0,
+        "median_ms": 8.94,
+        "n": 30,
+        "p95_ms": 22.42
+      }
+    },
+    {
+      "case": "cli",
+      "catch_up": {
+        "failures": 0,
+        "median_ms": 10043.216,
+        "n": 30,
+        "p95_ms": 10090.928
+      },
+      "cold": {
+        "failures": 0,
+        "median_ms": 10018.8,
+        "n": 30,
+        "p95_ms": 10049.905
+      },
+      "confirmed": {
+        "failures": 0,
+        "median_ms": 20089.612,
+        "n": 30,
+        "p95_ms": 20243.69
+      },
+      "idle_cpu_pct": 0.0,
+      "peak_kib": 30304,
+      "processes": 144,
+      "warm": {
+        "failures": 0,
+        "median_ms": 10030.72,
+        "n": 30,
+        "p95_ms": 10108.881
+      }
+    }
+  ],
+  "faults": [
+    {
+      "case": "native-ui",
+      "draft": true,
+      "fallback": false,
+      "shutdown": true
+    },
+    {
+      "case": "profile-switch",
+      "delayed_read": "discarded",
+      "lock": "exclusive",
+      "wrong_member": "rejected"
+    },
+    {
+      "backend": "native",
+      "case": "ack-dropped",
+      "copies": 1,
+      "replayed_same_id": true
+    },
+    {
+      "backend": "cli",
+      "case": "ack-dropped",
+      "copies": 1,
+      "replayed_same_id": true
+    },
+    {
+      "backend": "native",
+      "case": "gap",
+      "missing": "A",
+      "recovered": false,
+      "revision": "B"
+    },
+    {
+      "backend": "cli",
+      "case": "gap",
+      "missing": "A",
+      "recovered": false,
+      "revision": "B"
+    }
+  ],
+  "isolated_probe": {
+    "case": "contention",
+    "concurrent_ms": 382,
+    "control_ms": 4,
+    "first_ms": 10012,
+    "read": "ok"
+  },
+  "build": {
+    "rustc": "1.100.1",
+    "jobs": 4,
+    "profile": "release",
+    "concurrent_load": true,
+    "cli": {
+      "packages": 124,
+      "elapsed_s": 105,
+      "bytes": 3567664
+    },
+    "native": {
+      "packages": 279,
+      "elapsed_s": 335,
+      "bytes": 16859480
+    }
+  },
+  "portable": {
+    "baseline_tests": 24,
+    "default_tests": 25,
+    "feature_tests": 28,
+    "linux_x86_64_install": [
+      "debian:bookworm-slim",
+      "ubuntu:24.04"
+    ]
+  }
+}

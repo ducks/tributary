@@ -1,0 +1,9 @@
+# Local draft for River · Typed subscriptions and safe concurrent requests
+
+Tested riverctl 0.2.38, e7abecd8a35692e6168c0d4904d3ee40610bd41e, Linux x86_64. No issue filed.
+
+Run `make native-probe` with the tools in docs/native-river.md. The isolated reproducer is probe in src/native/lab.rs. On a fresh disposable room with one authorized ApiClient, time two get_room(owner, false) calls. Poll subscribe_and_stream(owner, 15, 0, 0, Json, default selection) and, after 1,100 ms, race a third GET on that client against a five-second timeout. Fail if the stream finishes first. Drop both futures and the client on completion. No production credentials or global node required.
+
+The standalone run took 4 ms warm and 382 ms with a pending stream. Two comparison runs measured 4 ms warm and 409 and 411 ms pending. All three reads completed. No typed ready signal proves when the server subscribed. In cli/src/api.rs the receive loop holds web_api.lock() across a 500 ms receive timeout. Can you expose a bounded typed receiver with separate request progress, explicit readiness at a snapshot cursor, stable message IDs, ordered changes, overflow and retention-gap events, plus cancellation that releases the subscription and drains or closes the connection? A test should hold a quiet subscription, complete a concurrent GET without waiting for the idle receive interval, cancel, then verify the next request cannot consume a stale frame. Keep printing in the CLI wrapper.
+
+For write recovery, distinguish refusal before submission, accepted ID and unknown outcome after persistence. Expose the ID when known. Please also expose typed effective room display and DM list/send/accept with the same membership, outgoing-copy and key-selection rules as the CLI. Support explicit stdin for sensitive CLI inputs. Tributary should never need a private signing or storage implementation.

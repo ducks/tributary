@@ -6,6 +6,8 @@ mod identity;
 mod inbox;
 mod input;
 mod model;
+#[cfg(feature = "native")]
+mod native;
 mod service;
 mod transport;
 mod ui;
@@ -43,6 +45,7 @@ impl Drop for Screen {
         let _ = terminal::disable_raw_mode();
     }
 }
+#[derive(Default)]
 struct Controller {
     app: App,
     pool: Pool,
@@ -72,7 +75,7 @@ impl Controller {
         self.app.overlap = None;
         self.app.note.clear();
         self.started = now;
-        self.second = false;
+        self.second = self.app.native;
         if self.app.demo {
             self.app.state = "live";
             return;
@@ -80,6 +83,11 @@ impl Controller {
         self.app.state = "connecting";
         self.app.active().me.clear();
         self.app.active().nick.clear();
+        if self.app.native {
+            self.launch(Job::SelfId, now);
+            self.launch(Job::History(self.app.room().clock), now);
+            return;
+        }
         for job in [
             Job::Stream,
             Job::SelfId,
@@ -170,7 +178,13 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
     let mut pool = Pool::default();
     let mut dm_stdin = false;
     if let Some(c) = &client {
-        c.check()?;
+        app.native = args.transport == "native";
+        if app.native {
+            #[cfg(feature = "native")]
+            println!("{}", native::CAPS);
+        } else {
+            c.check()?;
+        }
         println!(
             "River profile  {}\nNode  {}\nReads may publish migrations or repair identity.",
             editor::label(&c.dir),
@@ -209,25 +223,35 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
         if !line.trim().eq_ignore_ascii_case("y") {
             return Ok(());
         }
-        let service = service::Service {
-            client: c,
-            stop: Default::default(),
-        };
-        if let Some(identity::Command::Identity(op)) = &args.command {
-            if matches!(op, identity::Operation::Restore { .. })
-                && args.river_config_dir.is_none()
-                && args.profile.is_none()
+        if app.native {
+            #[cfg(feature = "native")]
             {
-                return Err("Specify --river-config-dir explicitly before identity restore".into());
+                pool = Pool::native(native::Scope::checked(&args, c)?);
             }
-            println!("{}", service.identity(op)?.text);
-            return Ok(());
+            app.protected = [true, false];
+        } else {
+            let service = service::Service {
+                client: c,
+                stop: Default::default(),
+            };
+            if let Some(identity::Command::Identity(op)) = &args.command {
+                if matches!(op, identity::Operation::Restore { .. })
+                    && args.river_config_dir.is_none()
+                    && args.profile.is_none()
+                {
+                    return Err(
+                        "Specify --river-config-dir explicitly before identity restore".into(),
+                    );
+                }
+                println!("{}", service.identity(op)?.text);
+                return Ok(());
+            }
+            dm_stdin = service.supports("dm", "send");
+            app.protected = [
+                service.supports("message", "send"),
+                service.supports("message", "reply"),
+            ];
         }
-        dm_stdin = service.supports("dm", "send");
-        app.protected = [
-            service.supports("message", "send"),
-            service.supports("message", "reply"),
-        ];
         pool.start(c, String::new(), 0, Job::Rooms)
             .map_err(|_| "Cannot start riverctl. Run tributary --doctor")?;
     }
@@ -270,6 +294,9 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
                     }
                     Err(Failure::Timeout) => {
                         return Err("Room list timed out. Check the node URL.".into());
+                    }
+                    _ if ctl.app.native => {
+                        return Err("Native room unavailable. Check the lab node, profile, owner and member keys.".into());
                     }
                     _ => return Err("Room list failed. Check riverctl and profile.".into()),
                 }
@@ -416,12 +443,43 @@ fn start() -> Result<(), String> {
         return Err("Use identity separately from --demo, --doctor and startup --room".into());
     }
     let (theme, client) = config::load(&args)?;
+    if !args.demo && args.transport == "native" {
+        #[cfg(not(feature = "native"))]
+        return Err(
+            "Native lab unavailable. Build with --features native or use --transport cli".into(),
+        );
+        #[cfg(feature = "native")]
+        {
+            if args.doctor {
+                if args.probe {
+                    return Err("Use --transport cli for --probe".into());
+                }
+                println!("{}", native::CAPS);
+                return Ok(());
+            }
+            if let Some(mode) = &args.lab {
+                return native::run_lab(mode, &args, client.as_ref().unwrap());
+            }
+            if args.command.is_some()
+                || args.allow_argv
+                || args.allow_dm_argv
+                || args.riverctl.is_some()
+            {
+                return Err("Identity, riverctl and argv modes require --transport cli".into());
+            }
+        }
+    } else if args.lab.is_some() || args.member.is_some() {
+        return Err("--member and --lab require --transport native in an isolated lab".into());
+    }
     if args.doctor {
         let c = client.unwrap();
         println!(
             "Profile {}\nNode {}",
             editor::label(&c.dir),
             editor::label(&c.url)
+        );
+        println!(
+            "cli • room history, streams, identity, DMs and invites • stdin support checked on open"
         );
         let version = c.check()?;
         if args.probe {

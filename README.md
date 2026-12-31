@@ -31,7 +31,7 @@ Or launch the local optimized build with `./dist/tributary --demo` after `make r
 
 ## Reply to a message
 
-Select a message with ↑/↓ or j/k and press `r`. In a room you can also press Enter to inspect the message, then `r`. Type your response and press Enter to send. Esc keeps the draft and its target. Press `i` to resume or Ctrl-U while editing to detach the reply without losing your text.
+Select a message with ↑/↓ or j/k and press `r`. In a room you can also press Enter to inspect the message, then `r`. Type your response and press Enter to send. Esc keeps the draft and its target. Press `i` to resume. Ctrl-U detaches the reply without losing your text, both while editing and after Esc.
 
 Room replies link to the selected message ID. River 0.2.38 DMs support plain text only, so a DM reply starts with the selected message’s UTC timestamp. The original text stays in your local preview. Two DMs in the same second can share a timestamp. The native lab supports plain sends only.
 
@@ -59,7 +59,7 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 | --- | --- |
 | Tab / Shift-Tab, j k or arrows, Enter | Browse joined channels and DMs across all joined rooms, move and open. Tab or Esc returns to chat. On narrow screens Tab opens the list full screen. |
 | g G, PgUp PgDn | Oldest loaded, follow newest, page through wrapped lines |
-| i, r, Ctrl-U | Write, reply, detach parent while editing |
+| i, r, Ctrl-U | Write, reply, detach reply in Insert or Normal mode |
 | Ctrl-N, Enter, Esc | Newline, send, leave draft in memory. Ctrl-J also works where distinct. |
 | Home End, Ctrl-Left Ctrl-Right | Draft edges and word movement |
 | /, n N, @ | Search loaded messages, traverse matches, find structured mentions of your room key |

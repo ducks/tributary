@@ -1,6 +1,6 @@
 .PHONY: help build run demo fmt lint test probe-lab package recovery dm-rejoin integration ci release clean pty
 help:
-	@echo "build run demo fmt lint test pty probe-lab package recovery dm-rejoin integration (private Berth) ci release clean site-build site-preview site-test"
+	@echo "build run demo fmt lint test pty probe-lab package recovery dm-rejoin integration (private Berth) ci native-check native-lab native-probe native-bench native-faults lighthouse release clean site-build site-preview site-test"
 build:
 	cargo build --locked
 run:
@@ -17,6 +17,7 @@ pty integration recovery dm-rejoin probe-lab: export PYTHONPATH := $(CURDIR)/tar
 integration recovery dm-rejoin probe-lab: export PATH := $(CURDIR)/target/lab/bin:$(PATH)
 pty: build
 	python3 tests/terminal.py
+	python3 tests/native_offline.py disabled
 	python3 tests/repaint.py
 	python3 tests/distribution.py
 	python3 tests/fake.py
@@ -30,7 +31,7 @@ dm-rejoin: build
 	python3 tests/lab.py --dm-rejoin
 integration: build
 	python3 tests/lab.py
-ci: lint test pty
+ci: lint test pty lighthouse
 	cargo fmt --all -- --check
 release:
 	cargo build --locked --release
@@ -55,3 +56,26 @@ site-preview: site-build
 	python3 -m http.server 8174 --bind 127.0.0.1 --directory dist/site
 site-test: site-build
 	python3 tests/site.py
+
+.PHONY: native-check native-build native-lab native-probe native-bench native-faults lighthouse
+lighthouse:
+	python3 tests/lighthouse.py
+
+native-check: export PYTHONPATH := $(CURDIR)/target/py:$(PYTHONPATH)
+native-check: lighthouse
+	cargo clippy --locked --features native --all-targets -- -D warnings
+	cargo test --locked --features native
+	cargo build --locked --features native
+	python3 tests/native_offline.py enabled
+	python3 tests/fake.py
+	python3 tests/privacy.py
+
+native-build:
+	cargo build --release --locked --features native
+	mkdir -p target/m3
+	cp target/release/tributary target/m3/native
+
+native-lab native-probe native-bench native-faults: export PATH := $(CURDIR)/target/lab/bin:$(PATH)
+native-lab native-probe native-bench native-faults: export PYTHONPATH := $(CURDIR)/target/py:$(PYTHONPATH)
+native-lab native-probe native-bench native-faults: build native-build
+	python3 tests/lab.py --$(if $(filter native-lab,$@),native-smoke,$@)

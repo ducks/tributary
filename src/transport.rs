@@ -57,6 +57,10 @@ pub struct ResultEvent {
 }
 #[derive(Clone, Copy, Debug)]
 pub enum Failure {
+    #[cfg(feature = "native")]
+    Rejected,
+    #[cfg(feature = "native")]
+    Unacknowledged,
     Unavailable,
     Timeout,
     Exited(i32),
@@ -326,7 +330,11 @@ impl Drop for Task {
     }
 }
 #[derive(Default)]
-pub struct Pool(Vec<Task>, Arc<AtomicBool>);
+pub struct Pool(
+    Vec<Task>,
+    Arc<AtomicBool>,
+    #[cfg(feature = "native")] Option<crate::native::Worker>,
+);
 
 // The CLI can warn during a successful read, including a long-running stream.
 // Keep only enough overlap to recognize a warning split across pipe reads.
@@ -351,13 +359,29 @@ fn drain_stderr(mut err: impl Read, outdated: &AtomicBool) {
     }
 }
 impl Pool {
+    #[cfg(feature = "native")]
+    pub fn native(scope: crate::native::Scope) -> Self {
+        Self(
+            Vec::new(),
+            Arc::default(),
+            Some(crate::native::Worker::new(scope)),
+        )
+    }
     pub fn outdated(&self) -> bool {
         self.1.load(Ordering::Relaxed)
     }
     pub fn history_busy(&self) -> bool {
+        #[cfg(feature = "native")]
+        if let Some(worker) = &self.2 {
+            return worker.busy();
+        }
         self.0.iter().any(|t| matches!(t.job, Job::History(_)))
     }
     pub fn cancel_reads(&mut self) {
+        #[cfg(feature = "native")]
+        if let Some(worker) = &mut self.2 {
+            worker.cancel_reads();
+        }
         self.0.retain(|t| matches!(t.job, Job::Write { .. }))
     }
     pub fn start(
@@ -367,6 +391,10 @@ impl Pool {
         generation: u64,
         job: Job,
     ) -> Result<(), Failure> {
+        #[cfg(feature = "native")]
+        if let Some(worker) = &mut self.2 {
+            return worker.submit(c, key, generation, job);
+        }
         // Reserve the tenth subprocess slot for the foreground service.
         if self.0.len() >= 9 {
             return Err(Failure::Overflow);
@@ -412,6 +440,10 @@ impl Pool {
         Ok(())
     }
     pub fn poll(&mut self) -> Vec<ResultEvent> {
+        #[cfg(feature = "native")]
+        if let Some(worker) = &mut self.2 {
+            return worker.poll();
+        }
         let mut events = vec![];
         self.0.retain_mut(|t| {
             let mut emit = |result| {

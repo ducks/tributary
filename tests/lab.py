@@ -96,7 +96,7 @@ def outer(mode):
                 ns,
                 d,
                 mode,
-                timeout=1400 if mode == "--recovery" else 540,
+                timeout=2400 if mode == "--native-bench" else 1400 if mode == "--recovery" else 540,
             )
         finally:
             run("down")
@@ -181,6 +181,22 @@ def inside(ns, d, mode):
     )
     print("Private node and invalid route probes passed", file=sys.stderr)
     if mode == "--probe-only":
+        return
+
+    if mode == "--native-probe":
+        from native_lab import probe
+
+        probe(Path(d), base, cli)
+        return
+
+    if mode == "--native-faults":
+        from native_faults import faults
+        faults(Path(d), base, cli)
+        return
+
+    if mode in ("--native-smoke", "--native-bench"):
+        from native_lab import benchmark
+        benchmark(Path(d), base, 30 if mode == "--native-bench" else 2)
         return
 
     if mode == "--dm-rejoin":
@@ -352,6 +368,7 @@ def inside(ns, d, mode):
 
 if __name__ == "__main__":
     if len(sys.argv) == 1 or sys.argv[1:] in (
+        ["--native-probe"], ["--native-faults"], ["--native-smoke"], ["--native-bench"],
         ["--dm-rejoin"],
         ["--probe-only"],
         ["--recovery"],

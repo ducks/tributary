@@ -18,7 +18,9 @@ def recover(disrupted):
     with Session("--demo") as t:
         t.wait("DEMO", 3)
         t.send("ikeep this draft")
+        t.wait("keep this draft", 3)
         t.esc()
+        t.wait("NORMAL", 3)
         t.send("D")
         t.wait("reconnecting", 3)
         if disrupted:
@@ -32,6 +34,7 @@ assert recover(False) == recover(True), "External terminal output survived recon
 with Session("--demo") as t:
     t.wait("DEMO", 3)
     t.send("iunsent draft")
+    t.wait("unsent draft", 3)
     before = t.text()
     disrupt(t)
     t.send(b"\x0c")

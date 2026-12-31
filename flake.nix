@@ -25,6 +25,10 @@
     in {
       packages.${system} = {
         default = pkg;
+        native-lab = pkg.overrideAttrs (_: {
+          cargoBuildFlags = [ "--features" "native" ];
+          cargoTestFlags = [ "--features" "native" ];
+        });
         # Opt-in, since KVM isn't available to every flake checker.
         guest-test = pkgs.testers.runNixOSTest {
           name = "tributary-install";

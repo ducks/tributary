@@ -417,3 +417,25 @@ fn search_members_by_name_or_key() {
     assert_eq!(app.overlay, 2);
     assert_eq!(app.room().draft.text, "still here");
 }
+
+#[test]
+fn native_snapshots_retry_and_preserve_pending_send_checks() {
+    let mut a = App::demo();
+    a.native = true;
+    let room = a.room().key.clone();
+    let generation = a.generation;
+    let snapshot = |result| ResultEvent {
+        room: room.clone(),
+        generation,
+        job: Job::History(0),
+        result,
+    };
+    a.receive(snapshot(Err(Failure::Timeout)), 100, 0);
+    assert_eq!(a.overlap.take(), Some(15_100));
+    a.receive(snapshot(Ok(Data::History(0, vec![]))), 15_100, 0);
+    assert_eq!(a.overlap, Some(45_100));
+    assert!(a.note.is_empty());
+    a.overlap = Some(16_500);
+    a.receive(snapshot(Ok(Data::History(0, vec![]))), 16_000, 0);
+    assert_eq!(a.overlap, Some(16_500));
+}

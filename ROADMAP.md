@@ -6,9 +6,9 @@
 
 ## 3 · Native River integration
 
-[The feasibility study](docs/native-river.md) supports a limited experiment. Measure room reads and sends against the CLI in the private lab. Keep the CLI available while pursuing typed subscriptions, safe message input and DM operations upstream.
+The bounded experiment is complete. Keep riverctl for daily use. Continue private snapshots and sends behind the native feature. Recovery and a typed subscription remain open. See docs/native-river.md and docs/adr-001.md.
 
-## 4 · Chat client
+## 4 · Chat client (deferred)
 
 1. Build the command palette and user-defined keybindings on a shared action registry. Show active bindings in help and flag conflicts before applying changes.
 2. Extend named startup profiles to in-app switching. Isolate drafts, subscriptions, notifications and persistent read markers by profile and room. Jump to the first unread message when the boundary is known and show gaps when history is missing.

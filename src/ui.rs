@@ -224,7 +224,9 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             accent,
         )
     }
-    let status = if focused {
+    let status = if a.mode == Mode::Reactions {
+        " j/k select  Enter apply  Esc cancel".into()
+    } else if focused {
         " j/k select   Enter open   Tab or Esc back".into()
     } else if a.mode == Mode::Quit {
         "Discard unsent work? q confirm / Esc back".into()
@@ -252,11 +254,13 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         } else if r.messages.is_empty() {
             "i write  b notifications  ? help"
         } else if w < 72 || r.paused {
-            "r reply  b notifications  ? help"
+            "r reply  e react  b notifications ?"
         } else {
             "m members  / search  I identity  b notifications  ? help"
         };
-        let hint = if r.pending {
+        let hint = if r.reaction_pending {
+            "Reaction pending"
+        } else if r.pending {
             "pending"
         } else if r.receipt.starts_with("unknown") || r.receipt.starts_with("failed") {
             &r.receipt
@@ -288,7 +292,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         if full.width() <= w as usize {
             full
         } else if !follow.is_empty() && hint == shortcuts && !a.native {
-            format!(" {follow}r reply  b notifications  ? help")
+            format!(" {follow}r reply  e react  b alerts  ?")
         } else {
             format!(" {mode}  {follow}{hint}")
         }
@@ -343,7 +347,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         } else if a.native || r.messages.is_empty() || width < 50 {
             "i  Write a message"
         } else {
-            "i  Write a message    r  Reply"
+            "i Write   r Reply   e React"
         };
         row(f, side + pw, bottom, width - pw, hint, dim);
     }
@@ -480,6 +484,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         )
     }
     let (title, items) = match a.mode {
+        Mode::Reactions => ("React to message", a.reaction_rows(t.ascii)),
         Mode::Help => (
             "Keys",
             HELP.iter()
@@ -547,7 +552,7 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
             if a.native {
                 "Message"
             } else {
-                "Message   r reply   d direct"
+                "Message   r reply   e react   d direct"
             },
             r.current()
                 .map(|m| {
@@ -583,7 +588,10 @@ pub fn render(f: &mut Frame, a: &App, t: Theme, sidebar: &Sidebar) {
         };
         row(f, side, 2, width, empty, dim);
     }
-    let skip = if matches!(a.mode, Mode::Switch | Mode::Members | Mode::MemberSearch) {
+    let skip = if matches!(
+        a.mode,
+        Mode::Switch | Mode::Members | Mode::MemberSearch | Mode::Reactions
+    ) {
         items
             .iter()
             .position(|l| l.starts_with('>'))

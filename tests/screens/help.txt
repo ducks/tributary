@@ -4,7 +4,7 @@
  >* Builders      │ j k       move   •   g G   first / live
  #  Placeville    │ PgUp/Dn   page   •   Enter   open / inspect
  #  General       │ Space     find room
-                  │ i / r     compose / reply
+                  │ i / r     compose / reply    e react
   DMs  0          │ Ctrl-N    newline   •   Ctrl-U   detach reply
   M  Find member  │ Esc       keep draft / close
                   │ /         search loaded messages

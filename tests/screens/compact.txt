@@ -7,4 +7,4 @@
 > 01:39 Sven        @Ada can you try a reply
                     from the terminal?
  Builders > i  Write a message
- NORMAL  r reply  b notifications  ? help
+ NORMAL  r reply  e react  b notifications ?

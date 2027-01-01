@@ -25,6 +25,9 @@ pub struct Args {
     pub completions: Option<String>,
     #[command(subcommand)]
     pub command: Option<crate::identity::Command>,
+    /// Enable room emoji reactions without enabling message text in arguments
+    #[arg(long)]
+    pub allow_reactions: bool,
     /// Allow private DM bodies in process arguments (separate from room sends)
     #[arg(long)]
     pub allow_dm_argv: bool,

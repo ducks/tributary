@@ -1,6 +1,6 @@
 .PHONY: help build run demo fmt lint test probe-lab package recovery dm-rejoin integration ci release clean pty
 help:
-	@echo "build run demo fmt lint test pty probe-lab package recovery dm-rejoin integration (private Berth) ci native-check native-lab native-probe native-bench native-faults lighthouse release clean site-build site-preview site-test"
+	@echo "build run demo fmt lint test pty probe-lab package recovery dm-rejoin integration (private Berth) ci native-check native-lab native-probe native-bench native-faults reactions lighthouse release clean site-build site-preview site-test"
 build:
 	cargo build --locked
 run:
@@ -57,7 +57,7 @@ site-preview: site-build
 site-test: site-build
 	python3 tests/site.py
 
-.PHONY: native-check native-build native-lab native-probe native-bench native-faults lighthouse
+.PHONY: native-check native-build native-lab native-probe native-bench native-faults reactions lighthouse
 lighthouse:
 	python3 tests/lighthouse.py
 
@@ -75,7 +75,7 @@ native-build:
 	mkdir -p target/m3
 	cp target/release/tributary target/m3/native
 
-native-lab native-probe native-bench native-faults: export PATH := $(CURDIR)/target/lab/bin:$(PATH)
-native-lab native-probe native-bench native-faults: export PYTHONPATH := $(CURDIR)/target/py:$(PYTHONPATH)
-native-lab native-probe native-bench native-faults: build native-build
+native-lab native-probe native-bench native-faults reactions: export PATH := $(CURDIR)/target/lab/bin:$(PATH)
+native-lab native-probe native-bench native-faults reactions: export PYTHONPATH := $(CURDIR)/target/py:$(PYTHONPATH)
+native-lab native-probe native-bench native-faults reactions: build native-build
 	python3 tests/lab.py --$(if $(filter native-lab,$@),native-smoke,$@)

@@ -183,6 +183,43 @@ def inside(ns, d, mode):
     if mode == "--probe-only":
         return
 
+    if mode == "--reactions":
+        from native_lab import BINARY, command, prepare
+        from terminal import Session
+
+        prepare(Path(d))
+        room = cli(2, "room", "create", "--name", "Reactions", "--nickname", "Actor")["owner_key"]
+        code = cli(2, "invite", "create", room)["invitation_code"]
+        command([str(BINARY), "--transport", "native", "--river-config-dir", d + "/3",
+                 "--node-url", base(3)[-1], "--lab", "accept"], code.encode())
+        actor = cli(2, "identity", "whoami", room)["member_id"]
+        mid = cli(3, "message", "send", room, "--", "reaction fixture")["message_id"]
+        print("Private observer ready", file=sys.stderr)
+        with Session("--room", room, "--allow-reactions", "--river-config-dir", d + "/2",
+                     "--node-url", base(2)[-1]) as t:
+            t.wait("[y/N]")
+            t.send("y\r")
+            t.wait("reaction fixture", 90)
+            t.wait(" live", 90)
+            for present in (True, False):
+                t.send("e")
+                t.wait("React to message", 5)
+                if not present:
+                    t.wait("Remove yours", 5)
+                t.send("\r")
+                t.wait("Reaction pending", 5)
+                t.wait("Reaction accepted", 70)
+                messages = cli(3, "message", "list", room)
+                row = next(m for m in messages if m["message_id"] == mid)
+                require((actor in row["reactors"].get("👍", [])) == present, "Observer mismatch")
+                print("Observer verified", "add" if present else "remove", file=sys.stderr)
+                deadline = time.monotonic() + 60
+                while "Reaction accepted" in t.text() and time.monotonic() < deadline:
+                    t.pump(0.1)
+                require("Reaction accepted" not in t.text(), "Reaction refresh timed out")
+            t.quit()
+        return
+
     if mode == "--native-probe":
         from native_lab import probe
 
@@ -378,6 +415,7 @@ def inside(ns, d, mode):
 if __name__ == "__main__":
     if len(sys.argv) == 1 or sys.argv[1:] in (
         ["--native-probe"], ["--native-faults"], ["--native-smoke"], ["--native-bench"],
+        ["--reactions"],
         ["--dm-rejoin"],
         ["--probe-only"],
         ["--recovery"],

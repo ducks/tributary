@@ -890,6 +890,7 @@ impl Workspace {
             && matches!(
                 a,
                 Notifications
+                    | React
                     | Members
                     | FindMember
                     | Identity

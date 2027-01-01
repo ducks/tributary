@@ -27,6 +27,11 @@ pub enum Job {
     Members,
     History(u64),
     Stream,
+    Reaction {
+        id: String,
+        emoji: &'static str,
+        remove: bool,
+    },
     Write {
         attempt: u64,
         protected: bool,
@@ -39,7 +44,8 @@ pub enum Data {
     Compatible(&'static str),
     Connected,
     Rooms(Vec<Listing>),
-    Identity(String, String),
+    Identity(String, String, String),
+    Reacted,
     Members(
         Vec<(String, String)>,
         std::collections::HashMap<String, String>,
@@ -176,6 +182,14 @@ impl Client {
                 "--initial-messages",
                 "50",
             ]),
+            Job::Reaction { id, emoji, remove } => c.args([
+                "message",
+                if *remove { "unreact" } else { "react" },
+                key,
+                "--",
+                id,
+                emoji,
+            ]),
             Job::Write {
                 parent,
                 body,
@@ -230,7 +244,11 @@ fn parse(job: &Job, key: &str, bytes: &[u8]) -> Option<Data> {
                 return None;
             }
             let (n, k) = wire::member(&v);
-            Data::Identity(n, k)
+            let member = v["member_id"]
+                .as_str()
+                .filter(|s| s.len() == 8 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+                .unwrap_or_default();
+            Data::Identity(n, k, member.into())
         }
         Job::Members => {
             let rows = v.as_array()?;
@@ -258,6 +276,13 @@ fn parse(job: &Job, key: &str, bytes: &[u8]) -> Option<Data> {
                 .collect::<Option<_>>()?,
         ),
         Job::Stream => Data::Event(wire::decode(&v, Some(key))?),
+        Job::Reaction { emoji, remove, .. }
+            if v["status"] == "success"
+                && v["emoji"] == *emoji
+                && v["action"] == if *remove { "unreact" } else { "react" } =>
+        {
+            Data::Reacted
+        }
         Job::Write { .. } if v["status"] == "success" => Data::Accepted(wire::id(&v)?),
         _ => return None,
     })
@@ -382,7 +407,8 @@ impl Pool {
         if let Some(worker) = &mut self.2 {
             worker.cancel_reads();
         }
-        self.0.retain(|t| matches!(t.job, Job::Write { .. }))
+        self.0
+            .retain(|t| matches!(t.job, Job::Write { .. } | Job::Reaction { .. }))
     }
     pub fn start(
         &mut self,

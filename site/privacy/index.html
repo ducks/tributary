@@ -26,6 +26,7 @@
 <p>Launch <code>tributary</code> and choose live chat. Check the profile directory and node endpoint before confirming. Reading a room can trigger a migration or identity repair.</p>
 <h2><span>03</span> Protect messages</h2>
 <p>The tested CLI builds lack protected direct message input. Tributary disables unsupported sends by default. Other processes may see message bodies passed as command arguments. Keep sensitive content out of compatibility mode.</p>
+<p>For builds that list <code>--allow-reactions</code> in <code>tributary --help</code>, run <code>tributary --allow-reactions</code> to enable room reactions. This keeps message text out of process arguments. Local processes can see the emoji and message ID. Room members can see who reacted.</p>
 <p>Drafts last for this session. River keeps its own profile and keys. Store backups in an encrypted vault.</p>
 <a href="https://github.com/ducks/tributary/blob/main/docs/riverctl.md">River CLI compatibility ↗</a>
 <a href="https://github.com/ducks/tributary/blob/main/docs/recovery.md">Identity recovery ↗</a>

@@ -8,6 +8,7 @@ mod input;
 mod model;
 #[cfg(feature = "native")]
 mod native;
+mod reactions;
 mod service;
 mod transport;
 mod ui;
@@ -62,6 +63,9 @@ impl Controller {
                 self.app
                     .active()
                     .finish(attempt, rev, Err(Failure::Unavailable))
+            } else if matches!(job, Job::Reaction { .. }) {
+                self.app.active().reaction_pending = false;
+                self.app.note = "Reaction could not start".into();
             } else {
                 self.app.retry_later(now, 0, f)
             }
@@ -80,6 +84,7 @@ impl Controller {
         }
         self.app.state = "connecting";
         self.app.active().me.clear();
+        self.app.active().member_id.clear();
         self.app.active().nick.clear();
         if self.app.native {
             self.launch(Job::SelfId, now);
@@ -169,6 +174,7 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
     } else {
         App {
             allow: args.allow_argv,
+            allow_reactions: args.allow_reactions,
             ..Default::default()
         }
     };
@@ -187,6 +193,9 @@ fn run(args: Args, theme: Theme, client: Option<Client>) -> Result<(), String> {
             editor::label(&c.dir),
             editor::label(&c.url)
         );
+        if args.allow_reactions || args.allow_argv {
+            println!("Room reactions enabled. The emoji is visible in process arguments.");
+        }
         if args.allow_dm_argv {
             println!("Private DM compatibility mode. Bodies may be visible in process arguments.")
         }
@@ -458,6 +467,7 @@ fn start() -> Result<(), String> {
             }
             if args.command.is_some()
                 || args.allow_argv
+                || args.allow_reactions
                 || args.allow_dm_argv
                 || args.riverctl.is_some()
             {

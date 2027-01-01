@@ -20,7 +20,7 @@ use tokio::{
     time::timeout,
 };
 
-pub const CAPS: &str = "native lab • riverctl library 0.2.38 • one public-format room in isolated Berth • snapshots (latest 200, gaps possible), plain sends • use --transport cli for subscriptions, encrypted rooms, replies, identity, DMs and invites";
+pub const CAPS: &str = "native lab • riverctl library 0.2.38 • one public-format room in isolated Berth • snapshots (latest 200, gaps possible), plain sends • use --transport cli for subscriptions, encrypted rooms, reactions, replies, identity, DMs and invites";
 const LIMIT: usize = 4;
 const DEADLINE: Duration = Duration::from_secs(30);
 type Reply = Result<Data, Failure>;
@@ -86,6 +86,7 @@ impl Scope {
                 return Ok(Data::Identity(
                     label(&listing.self_identity.nickname.unwrap_or_default()),
                     self.member.clone(),
+                    String::new(),
                 ));
             }
             Job::History(_) | Job::Write { parent: None, .. } => (),

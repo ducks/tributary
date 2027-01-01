@@ -25,6 +25,9 @@ pub struct Room {
     pub query: String,
     pub mentions: bool,
     pub me: String,
+    pub member_id: String,
+    pub reaction_pending: bool,
+    pub reaction_refresh: Option<u64>,
     last_identity: String,
     pub identity_changed: bool,
     pub nick: String,
@@ -52,6 +55,7 @@ impl Room {
         let changed =
             !key.is_empty() && !self.last_identity.is_empty() && self.last_identity != key;
         if changed {
+            self.member_id.clear();
             self.identity_changed = true;
             self.inbox = crate::inbox::Inbox {
                 members: std::mem::take(&mut self.inbox.members),
@@ -209,9 +213,11 @@ pub enum Mode {
     Members,
     MemberSearch,
     Inspect,
+    Reactions,
     Quit,
 }
 pub enum Action {
+    React,
     Notifications,
     MarkAll,
     Identity,
@@ -252,6 +258,8 @@ pub enum Effect {
 }
 #[derive(Default)]
 pub struct App {
+    pub allow_reactions: bool,
+    pub picker: crate::reactions::Picker,
     pub native: bool,
     pub direct: bool,
     pub exposed: bool,
@@ -386,6 +394,27 @@ impl App {
         .into()
     }
     pub fn receive(&mut self, e: ResultEvent, now: u64, jitter: u64) {
+        if let Job::Reaction { .. } = e.job {
+            let ok = matches!(e.result, Ok(Data::Reacted));
+            if let Some(r) = self.rooms.iter_mut().find(|r| r.key == e.room) {
+                r.reaction_pending = false;
+                // A history request started before this result cannot reconcile it.
+                r.clock += 1;
+                r.reaction_refresh = Some(r.clock);
+            }
+            if self.room().key == e.room {
+                self.schedule_history(now);
+                if self.generation == e.generation {
+                    self.note = if ok {
+                        "Reaction accepted • refreshing"
+                    } else {
+                        "Reaction unknown • check history"
+                    }
+                    .into();
+                }
+            }
+            return;
+        }
         if let Job::Write { attempt, rev, .. } = e.job {
             let unknown = e.result.is_err();
             if let Some(r) = self.rooms.iter_mut().find(|r| r.key == e.room) {
@@ -404,10 +433,11 @@ impl App {
             return;
         }
         match e.result {
-            Ok(Data::Identity(n, k)) => {
+            Ok(Data::Identity(n, k, member)) => {
                 if self.active().set_identity(n, k) {
                     self.mode = Mode::Normal;
                 }
+                self.active().member_id = member;
             }
             Ok(Data::Members(v, ids)) => {
                 self.active().roster = v;
@@ -443,6 +473,12 @@ impl App {
                     }
                 }
                 self.active().retry_guard = false;
+                if self.room().reaction_refresh.is_some_and(|after| t >= after) {
+                    self.active().reaction_refresh = None;
+                    if self.note == "Reaction accepted • refreshing" {
+                        self.note.clear();
+                    }
+                }
             }
             Ok(Data::Bad) => {
                 self.bad += 1;
@@ -472,6 +508,13 @@ impl App {
         use Action::*;
         if matches!(a, Exit) {
             return Effect::Exit;
+        }
+        if self.mode == Mode::Reactions {
+            return self.reaction_key(a);
+        }
+        if matches!(a, React) && matches!(self.mode, Mode::Normal | Mode::Inspect) {
+            self.open_reactions();
+            return Effect::None;
         }
         if matches!(a, CancelReply) {
             let room = self.active();
@@ -625,7 +668,7 @@ impl App {
                     || self
                         .rooms
                         .iter()
-                        .any(|r| !r.draft.text.is_empty() || r.pending)
+                        .any(|r| !r.draft.text.is_empty() || r.pending || r.reaction_pending)
                 {
                     self.mode = Mode::Quit
                 } else {

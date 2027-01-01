@@ -17,6 +17,8 @@ impl App {
             let mut r = Room::new(person(i as u8 + 10), name);
             r.nick = "Ada".into();
             r.me = person(1);
+            r.member_id = "DEMO0001".into();
+            r.inbox.members.insert(r.member_id.clone(), r.me.clone());
             r.roster = ["Ada", "Lin", "Sven", "Lin", "Eliška"]
                 .iter()
                 .enumerate()
@@ -66,6 +68,9 @@ impl App {
             let n = v.len();
             v[n - 11].parent = Some("missing".into());
             v[n - 5].reactions = " 👍 3".into();
+            v[n - 5].reactors = (2..=4)
+                .map(|i| ("👍".into(), format!("DEMO000{i}")))
+                .collect();
             v[n - 4].edited = true;
             v[n - 2].parent = Some(v[n - 3].id.clone());
             v[n - 1].mentions.push(person(1));

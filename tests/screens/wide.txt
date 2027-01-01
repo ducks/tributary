@@ -32,5 +32,5 @@
                          │                       Thanks for checking!
                          │> 01:39 Sven           @Ada can you try a reply from the terminal?
                          │──────────────────────────────────────────────────────────────────────────────────────────────
-  Tab  Browse            │ Builders > i  Write a message    r  Reply
+  Tab  Browse            │ Builders > i Write   r Reply   e React
  NORMAL  Ada#4vJ9J   m members  / search  I identity  b notifications  ? help

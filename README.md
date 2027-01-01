@@ -53,6 +53,12 @@ If River removes your inactive membership, you can still open DMs with current m
 
 Live threads refresh while open. **R** requests a fresh snapshot. The CLI may only have an outgoing copy on the sending device. A local observation does not verify delivery. A room switch never moves a DM draft into public chat.
 
+## React to a room message
+
+Select a post with j/k and press `e` in chat or the message inspector. Pick an emoji with j/k or the arrow keys. Enter adds it or removes your own reaction when the picker says “Remove yours”. Esc cancels. Press `b` to see reactions to your posts.
+
+Try this offline with `make demo`. For live rooms use `tributary --allow-reactions` with riverctl. This enables reactions without allowing message bodies in process arguments. The existing `--allow-argv` room write option also enables reactions. Other processes may see the emoji, room and message ID. Reactions are attributable to your room membership. DMs and the native snapshot experiment do not support them.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
@@ -63,6 +69,7 @@ Live threads refresh while open. **R** requests a fresh snapshot. The CLI may on
 | Ctrl-N, Enter, Esc | Newline, send, leave draft in memory. Ctrl-J also works where distinct. |
 | Home End, Ctrl-Left Ctrl-Right | Draft edges and word movement |
 | /, n N, @ | Search loaded messages, traverse matches, find structured mentions of your room key |
+| e | Add or remove a room reaction |
 | b | Open notifications for the current room. Use j/k to select, Enter to jump, A to mark all read, R to refresh DMs and Esc to return. |
 | m, /, M | Press m then / or use M to search members. Names ignore case. Key fragments match case exactly. Use the arrows and Enter to select, or Esc to cancel. |
 | d | Open a DM with the selected member or the author of a post |

@@ -109,6 +109,11 @@ def check(b, name, url):
         )
         if route == "get-started/":
             expect(t.locator(".install code")).to_have_text(commands)
+        if route == "shortcuts/":
+            expect(t.get_by_text("e", exact=True)).to_have_count(1)
+            expect(t.locator("main")).to_contain_text("Ctrl-U")
+        if route == "privacy/":
+            expect(t.locator("main")).to_contain_text("tributary --allow-reactions")
         for width in (320, 390, 1280):
             t.set_viewport_size({"width": width, "height": 960})
             assert t.evaluate("document.documentElement.scrollWidth <= innerWidth")
